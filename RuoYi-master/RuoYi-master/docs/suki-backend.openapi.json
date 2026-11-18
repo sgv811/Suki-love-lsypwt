@@ -1,0 +1,6776 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Suki 后端接口",
+    "description": "管理端使用 Shiro 会话。SukiLog 文件上传和下载使用独立 Bearer Token。",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080",
+      "description": "本机 Java 后端"
+    }
+  ],
+  "paths": {
+    "/api/v1/sukilog/days/{date}/me": {
+      "put": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "保存我当天的 SukiLog",
+        "description": "保存或更新自己的日期记录。视频应已上传完成，并属于当前账号和情侣空间。",
+        "operationId": "save",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "description": "情侣空间日历日期",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11-17"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "保存成功，返回自己的记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "日期、UUID 或请求参数无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "当前账号尚未绑定情侣空间",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "未找到自己的视频",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "视频尚未上传完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "依赖服务暂时不可用或 OSS 尚未配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/media/videos/{id}/thumbnail": {
+      "put": {
+        "tags": ["SukiLog 日记与视频"],
+        "summary": "上传 SukiLog 视频首帧缩略图",
+        "description": "上传与视频 UUID 对应的 JPEG 首帧缩略图，最大 128 KiB。图片私有保存在 OSS。",
+        "operationId": "uploadThumbnail",
+        "parameters": [{"name": "id", "in": "path", "description": "已上传视频的小写 UUID", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}},
+        "responses": {"204": {"description": "缩略图已保存"}, "401": {"description": "访问令牌无效或已过期"}, "409": {"description": "视频尚未上传完成"}, "413": {"description": "缩略图超过 128 KiB"}}
+      },
+      "security": [{"AppAccessToken": []}]
+    },
+    "/api/v1/media/videos/{id}": {
+      "get": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "下载可访问的 SukiLog 视频",
+        "description": "可下载自己的已上传视频及对方已发布到同一情侣空间的视频。响应体是 MP4 文件。",
+        "operationId": "download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "上传回执或日记详情中的视频 UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MP4 附件",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "日期、UUID 或请求参数无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "当前账号尚未绑定情侣空间",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "视频不存在或无权读取",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "OSS 请求失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "依赖服务暂时不可用或 OSS 尚未配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "上传自己的 SukiLog 视频",
+        "description": "以原始 MP4 二进制上传，最大 24 MiB。客户端生成小写 UUID，同一 UUID 重试时文件内容必须一致；上传成功后记录最近上传时间。",
+        "operationId": "upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "本次上传的小写 UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Video-Duration-Ms",
+            "in": "header",
+            "description": "可选的录像时长，单位毫秒",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "video/mp4": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "视频上传就绪，可将 ID 写入日记",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "日期、UUID 或请求参数无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "当前账号尚未绑定情侣空间",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "上传 UUID 已关联另一份内容",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "411": {
+            "description": "缺少 Content-Length",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "超过文件大小限制",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "媒体类型或文件头无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "OSS 请求失败，可沿用原 UUID 重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "依赖服务暂时不可用或 OSS 尚未配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/media/videos/{id}": {
+      "get": {
+        "tags": [
+          "SukiLog 文件"
+        ],
+        "summary": "按视频 ID 下载 MP4",
+        "description": "使用上传时返回的视频 UUID，凭文件访问令牌从 OSS 下载 MP4 附件。",
+        "operationId": "download_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "上传回执中的小写视频 UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MP4 附件",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "无效 UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "令牌错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "视频不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "OSS 请求失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "文件服务尚未配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "MediaToken": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "SukiLog 文件"
+        ],
+        "summary": "上传 MP4 到 OSS",
+        "description": "发送原始二进制 MP4，携带 Content-Length。上限 24 MiB。同一 UUID 对应同一个 OSS 对象键。",
+        "operationId": "upload_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "小写视频 UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "video/mp4": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "上传成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "无效 UUID 或文件过短",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "令牌错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          },
+          "411": {
+            "description": "缺少 Content-Length",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "超过 24 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "媒体类型或 MP4 文件头无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "OSS 请求失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "文件服务尚未配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "MediaToken": []
+          }
+        ]
+      }
+    },
+    "/unlockscreen": {
+      "post": {
+        "tags": [
+          "管理端会话"
+        ],
+        "summary": "解锁管理端",
+        "description": "提交当前账号密码。密码正确后解除当前会话的锁屏状态。",
+        "operationId": "unlockscreen",
+        "parameters": [
+          {
+            "name": "password",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/user/resetPwd": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "重置指定用户密码",
+        "description": "提交 userId 和新密码，重置指定用户的登录密码。",
+        "operationId": "resetPwdSave",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:resetPwd"
+        ]
+      }
+    },
+    "/system/user/remove": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "删除用户",
+        "description": "提交逗号分隔的 ids，删除对应记录。",
+        "operationId": "remove",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:remove"
+        ]
+      }
+    },
+    "/system/user/profile/update": {
+      "post": {
+        "tags": [
+          "个人资料"
+        ],
+        "summary": "更新个人资料",
+        "description": "保存当前登录用户的昵称、邮箱、手机号和性别。",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/user/profile/updateAvatar": {
+      "post": {
+        "tags": [
+          "个人资料"
+        ],
+        "summary": "上传个人头像",
+        "description": "以 multipart/form-data 的 avatarfile 字段提交头像文件，更新当前用户的头像。",
+        "operationId": "updateAvatar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "required": [
+                  "avatarfile"
+                ],
+                "type": "object",
+                "properties": {
+                  "avatarfile": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/user/profile/resetPwd": {
+      "post": {
+        "tags": [
+          "个人资料"
+        ],
+        "summary": "修改个人密码",
+        "description": "提交 oldPassword 和 newPassword，校验旧密码后更新当前账号密码。",
+        "operationId": "resetPwd",
+        "parameters": [
+          {
+            "name": "oldPassword",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "newPassword",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/user/list": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "查询用户分页列表",
+        "description": "按筛选条件分页查询，返回记录列表和总数。",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:list"
+        ]
+      }
+    },
+    "/system/user/importData": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "导入用户",
+        "description": "提交 Excel 文件。updateSupport 控制是否允许更新已存在的账号。",
+        "operationId": "importData",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          {
+            "name": "updateSupport",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:import"
+        ]
+      }
+    },
+    "/system/user/export": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "导出用户",
+        "description": "按筛选条件生成 Excel 文件，并返回用于下载的文件信息。",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:export"
+        ]
+      }
+    },
+    "/system/user/edit": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "更新用户",
+        "description": "提交记录 ID 和要更新的字段，返回保存结果。",
+        "operationId": "editSave",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:edit"
+        ]
+      }
+    },
+    "/system/user/checkPhoneUnique": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "检查手机号是否可用",
+        "description": "检查手机号是否已被其他用户占用，返回布尔结果。",
+        "operationId": "checkPhoneUnique",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/user/checkLoginNameUnique": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "检查登录名是否可用",
+        "description": "检查登录账号是否已存在，返回布尔结果。",
+        "operationId": "checkLoginNameUnique",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/user/checkEmailUnique": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "检查邮箱是否可用",
+        "description": "检查邮箱地址是否已被其他用户占用，返回布尔结果。",
+        "operationId": "checkEmailUnique",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/user/changeStatus": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "修改用户状态",
+        "description": "提交记录 ID 和目标状态，更新启用或停用状态。",
+        "operationId": "changeStatus",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:edit"
+        ]
+      }
+    },
+    "/system/user/authRole/insertAuthRole": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "设置用户角色",
+        "description": "提交 userId 和 roleIds，保存该用户的角色分配。",
+        "operationId": "insertAuthRole",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "roleIds",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:edit"
+        ]
+      }
+    },
+    "/system/user/add": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "新增用户",
+        "description": "提交表单字段，创建用户记录并返回处理结果。",
+        "operationId": "addSave",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:add"
+        ]
+      }
+    },
+    "/system/role/remove": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "删除角色",
+        "description": "提交逗号分隔的 ids，删除对应记录。",
+        "operationId": "remove_1",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:remove"
+        ]
+      }
+    },
+    "/system/role/list": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "查询角色分页列表",
+        "description": "按筛选条件分页查询，返回记录列表和总数。",
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:list"
+        ]
+      }
+    },
+    "/system/role/export": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "导出角色",
+        "description": "按筛选条件生成 Excel 文件，并返回用于下载的文件信息。",
+        "operationId": "export_1",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:export"
+        ]
+      }
+    },
+    "/system/role/edit": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "更新角色",
+        "description": "提交记录 ID 和要更新的字段，返回保存结果。",
+        "operationId": "editSave_1",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:edit"
+        ]
+      }
+    },
+    "/system/role/checkRoleNameUnique": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "检查角色名称是否可用",
+        "description": "检查角色名称是否重复，编辑时可提交当前角色 ID。",
+        "operationId": "checkRoleNameUnique",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/role/checkRoleKeyUnique": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "检查角色权限字符是否可用",
+        "description": "检查角色权限字符是否重复，编辑时可提交当前角色 ID。",
+        "operationId": "checkRoleKeyUnique",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/role/changeStatus": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "修改角色状态",
+        "description": "提交记录 ID 和目标状态，更新启用或停用状态。",
+        "operationId": "changeStatus_1",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:edit"
+        ]
+      }
+    },
+    "/system/role/authUser/unallocatedList": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "查询可分配用户",
+        "description": "根据 roleId 和用户筛选条件分页查询尚未分配给该角色的用户。",
+        "operationId": "unallocatedList",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:list"
+        ]
+      }
+    },
+    "/system/role/authUser/selectAll": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "批量分配角色用户",
+        "description": "提交 roleId 和逗号分隔的 userIds，将角色分配给这些用户。",
+        "operationId": "selectAuthUserAll",
+        "parameters": [
+          {
+            "name": "roleId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "userIds",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:edit"
+        ]
+      }
+    },
+    "/system/role/authUser/cancel": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "取消单个用户的角色授权",
+        "description": "提交 roleId 和 userId，解除这一条用户与角色的关联。",
+        "operationId": "cancelAuthUser",
+        "parameters": [
+          {
+            "name": "userRole",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUserRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:edit"
+        ]
+      }
+    },
+    "/system/role/authUser/cancelAll": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "批量取消角色用户授权",
+        "description": "提交 roleId 和逗号分隔的 userIds，解除对应的角色关联。",
+        "operationId": "cancelAuthUserAll",
+        "parameters": [
+          {
+            "name": "roleId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "userIds",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:edit"
+        ]
+      }
+    },
+    "/system/role/authUser/allocatedList": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "查询角色已分配用户",
+        "description": "根据 roleId 和用户筛选条件分页查询已分配给该角色的用户。",
+        "operationId": "allocatedList",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:list"
+        ]
+      }
+    },
+    "/system/role/authDataScope": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "设置角色数据权限",
+        "description": "保存角色的数据范围。选用自定义范围时同时提交关联部门。",
+        "operationId": "authDataScopeSave",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:edit"
+        ]
+      }
+    },
+    "/system/role/add": {
+      "post": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "新增角色",
+        "description": "提交表单字段，创建角色记录并返回处理结果。",
+        "operationId": "addSave_1",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:add"
+        ]
+      }
+    },
+    "/system/post/remove": {
+      "post": {
+        "tags": [
+          "岗位管理"
+        ],
+        "summary": "删除岗位",
+        "description": "提交逗号分隔的 ids，删除对应记录。",
+        "operationId": "remove_2",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:post:remove"
+        ]
+      }
+    },
+    "/system/post/list": {
+      "post": {
+        "tags": [
+          "岗位管理"
+        ],
+        "summary": "查询岗位分页列表",
+        "description": "按筛选条件分页查询，返回记录列表和总数。",
+        "operationId": "list_2",
+        "parameters": [
+          {
+            "name": "post",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysPost"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:post:list"
+        ]
+      }
+    },
+    "/system/post/export": {
+      "post": {
+        "tags": [
+          "岗位管理"
+        ],
+        "summary": "导出岗位",
+        "description": "按筛选条件生成 Excel 文件，并返回用于下载的文件信息。",
+        "operationId": "export_2",
+        "parameters": [
+          {
+            "name": "post",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysPost"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:post:export"
+        ]
+      }
+    },
+    "/system/post/edit": {
+      "post": {
+        "tags": [
+          "岗位管理"
+        ],
+        "summary": "更新岗位",
+        "description": "提交记录 ID 和要更新的字段，返回保存结果。",
+        "operationId": "editSave_2",
+        "parameters": [
+          {
+            "name": "post",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysPost"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:post:edit"
+        ]
+      }
+    },
+    "/system/post/checkPostNameUnique": {
+      "post": {
+        "tags": [
+          "岗位管理"
+        ],
+        "summary": "检查岗位名称是否可用",
+        "description": "检查岗位名称是否重复，编辑时可提交当前岗位 ID。",
+        "operationId": "checkPostNameUnique",
+        "parameters": [
+          {
+            "name": "post",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysPost"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/post/checkPostCodeUnique": {
+      "post": {
+        "tags": [
+          "岗位管理"
+        ],
+        "summary": "检查岗位编码是否可用",
+        "description": "检查岗位编码是否重复，编辑时可提交当前岗位 ID。",
+        "operationId": "checkPostCodeUnique",
+        "parameters": [
+          {
+            "name": "post",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysPost"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/post/add": {
+      "post": {
+        "tags": [
+          "岗位管理"
+        ],
+        "summary": "新增岗位",
+        "description": "提交表单字段，创建岗位记录并返回处理结果。",
+        "operationId": "addSave_2",
+        "parameters": [
+          {
+            "name": "post",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysPost"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:post:add"
+        ]
+      }
+    },
+    "/system/menu/updateSort": {
+      "post": {
+        "tags": [
+          "菜单权限"
+        ],
+        "summary": "调整菜单显示顺序",
+        "description": "提交一一对应的 menuIds 和 orderNums，更新菜单排序。",
+        "operationId": "updateSort",
+        "parameters": [
+          {
+            "name": "menuIds",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "orderNums",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:menu:edit"
+        ]
+      }
+    },
+    "/system/menu/remove/{menuId}": {
+      "post": {
+        "tags": [
+          "菜单权限"
+        ],
+        "summary": "删除菜单",
+        "description": "通过路径中的 ID 删除指定记录。",
+        "operationId": "remove_3",
+        "parameters": [
+          {
+            "name": "menuId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:menu:remove"
+        ]
+      }
+    },
+    "/system/menu/list": {
+      "post": {
+        "tags": [
+          "菜单权限"
+        ],
+        "summary": "查询菜单列表",
+        "description": "按筛选条件查询，返回符合条件的记录列表。",
+        "operationId": "list_3",
+        "parameters": [
+          {
+            "name": "menu",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysMenu"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SysMenu"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:menu:list"
+        ]
+      }
+    },
+    "/system/menu/edit": {
+      "post": {
+        "tags": [
+          "菜单权限"
+        ],
+        "summary": "更新菜单",
+        "description": "提交记录 ID 和要更新的字段，返回保存结果。",
+        "operationId": "editSave_3",
+        "parameters": [
+          {
+            "name": "menu",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysMenu"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:menu:edit"
+        ]
+      }
+    },
+    "/system/menu/checkMenuNameUnique": {
+      "post": {
+        "tags": [
+          "菜单权限"
+        ],
+        "summary": "检查菜单名称是否可用",
+        "description": "检查同一父级下的菜单名称是否重复。",
+        "operationId": "checkMenuNameUnique",
+        "parameters": [
+          {
+            "name": "menu",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysMenu"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/menu/add": {
+      "post": {
+        "tags": [
+          "菜单权限"
+        ],
+        "summary": "新增菜单",
+        "description": "提交表单字段，创建菜单记录并返回处理结果。",
+        "operationId": "addSave_3",
+        "parameters": [
+          {
+            "name": "menu",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysMenu"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:menu:add"
+        ]
+      }
+    },
+    "/system/dict/remove": {
+      "post": {
+        "tags": [
+          "字典类型"
+        ],
+        "summary": "删除字典类型",
+        "description": "提交逗号分隔的 ids，删除对应记录。",
+        "operationId": "remove_4",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:remove"
+        ]
+      }
+    },
+    "/system/dict/list": {
+      "post": {
+        "tags": [
+          "字典类型"
+        ],
+        "summary": "查询字典类型分页列表",
+        "description": "按筛选条件分页查询，返回记录列表和总数。",
+        "operationId": "list_4",
+        "parameters": [
+          {
+            "name": "dictType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDictType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:list"
+        ]
+      }
+    },
+    "/system/dict/export": {
+      "post": {
+        "tags": [
+          "字典类型"
+        ],
+        "summary": "导出字典类型",
+        "description": "按筛选条件生成 Excel 文件，并返回用于下载的文件信息。",
+        "operationId": "export_3",
+        "parameters": [
+          {
+            "name": "dictType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDictType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:export"
+        ]
+      }
+    },
+    "/system/dict/edit": {
+      "post": {
+        "tags": [
+          "字典类型"
+        ],
+        "summary": "更新字典类型",
+        "description": "提交记录 ID 和要更新的字段，返回保存结果。",
+        "operationId": "editSave_4",
+        "parameters": [
+          {
+            "name": "dict",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDictType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:edit"
+        ]
+      }
+    },
+    "/system/dict/data/remove": {
+      "post": {
+        "tags": [
+          "字典数据"
+        ],
+        "summary": "删除字典数据",
+        "description": "提交逗号分隔的 ids，删除对应记录。",
+        "operationId": "remove_5",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:remove"
+        ]
+      }
+    },
+    "/system/dict/data/list": {
+      "post": {
+        "tags": [
+          "字典数据"
+        ],
+        "summary": "查询字典数据分页列表",
+        "description": "按筛选条件分页查询，返回记录列表和总数。",
+        "operationId": "list_5",
+        "parameters": [
+          {
+            "name": "dictData",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDictData"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:list"
+        ]
+      }
+    },
+    "/system/dict/data/export": {
+      "post": {
+        "tags": [
+          "字典数据"
+        ],
+        "summary": "导出字典数据",
+        "description": "按筛选条件生成 Excel 文件，并返回用于下载的文件信息。",
+        "operationId": "export_4",
+        "parameters": [
+          {
+            "name": "dictData",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDictData"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:export"
+        ]
+      }
+    },
+    "/system/dict/data/edit": {
+      "post": {
+        "tags": [
+          "字典数据"
+        ],
+        "summary": "更新字典数据",
+        "description": "提交记录 ID 和要更新的字段，返回保存结果。",
+        "operationId": "editSave_5",
+        "parameters": [
+          {
+            "name": "dict",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDictData"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:edit"
+        ]
+      }
+    },
+    "/system/dict/data/add": {
+      "post": {
+        "tags": [
+          "字典数据"
+        ],
+        "summary": "新增字典数据",
+        "description": "提交表单字段，创建字典数据记录并返回处理结果。",
+        "operationId": "addSave_4",
+        "parameters": [
+          {
+            "name": "dict",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDictData"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:add"
+        ]
+      }
+    },
+    "/system/dict/checkDictTypeUnique": {
+      "post": {
+        "tags": [
+          "字典类型"
+        ],
+        "summary": "检查字典类型标识是否可用",
+        "description": "检查字典类型标识是否重复，编辑时可提交当前字典 ID。",
+        "operationId": "checkDictTypeUnique",
+        "parameters": [
+          {
+            "name": "dictType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDictType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/dict/add": {
+      "post": {
+        "tags": [
+          "字典类型"
+        ],
+        "summary": "新增字典类型",
+        "description": "提交表单字段，创建字典类型记录并返回处理结果。",
+        "operationId": "addSave_5",
+        "parameters": [
+          {
+            "name": "dict",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDictType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:add"
+        ]
+      }
+    },
+    "/system/dept/updateSort": {
+      "post": {
+        "tags": [
+          "部门管理"
+        ],
+        "summary": "调整部门显示顺序",
+        "description": "提交一一对应的 deptIds 和 orderNums，更新部门排序。",
+        "operationId": "updateSort_1",
+        "parameters": [
+          {
+            "name": "deptIds",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "orderNums",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dept:edit"
+        ]
+      }
+    },
+    "/system/dept/remove/{deptId}": {
+      "post": {
+        "tags": [
+          "部门管理"
+        ],
+        "summary": "删除部门",
+        "description": "通过路径中的 ID 删除指定记录。",
+        "operationId": "remove_6",
+        "parameters": [
+          {
+            "name": "deptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dept:remove"
+        ]
+      }
+    },
+    "/system/dept/list": {
+      "post": {
+        "tags": [
+          "部门管理"
+        ],
+        "summary": "查询部门列表",
+        "description": "按筛选条件查询，返回符合条件的记录列表。",
+        "operationId": "list_6",
+        "parameters": [
+          {
+            "name": "dept",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDept"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SysDept"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dept:list"
+        ]
+      }
+    },
+    "/system/dept/edit": {
+      "post": {
+        "tags": [
+          "部门管理"
+        ],
+        "summary": "更新部门",
+        "description": "提交记录 ID 和要更新的字段，返回保存结果。",
+        "operationId": "editSave_6",
+        "parameters": [
+          {
+            "name": "dept",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDept"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dept:edit"
+        ]
+      }
+    },
+    "/system/dept/checkDeptNameUnique": {
+      "post": {
+        "tags": [
+          "部门管理"
+        ],
+        "summary": "检查部门名称是否可用",
+        "description": "检查同一上级部门下的部门名称是否重复。",
+        "operationId": "checkDeptNameUnique",
+        "parameters": [
+          {
+            "name": "dept",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDept"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/dept/add": {
+      "post": {
+        "tags": [
+          "部门管理"
+        ],
+        "summary": "新增部门",
+        "description": "提交表单字段，创建部门记录并返回处理结果。",
+        "operationId": "addSave_6",
+        "parameters": [
+          {
+            "name": "dept",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysDept"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dept:add"
+        ]
+      }
+    },
+    "/system/config/remove": {
+      "post": {
+        "tags": [
+          "系统参数"
+        ],
+        "summary": "删除系统参数",
+        "description": "提交逗号分隔的 ids，删除对应记录。",
+        "operationId": "remove_7",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:config:remove"
+        ]
+      }
+    },
+    "/system/config/list": {
+      "post": {
+        "tags": [
+          "系统参数"
+        ],
+        "summary": "查询系统参数分页列表",
+        "description": "按筛选条件分页查询，返回记录列表和总数。",
+        "operationId": "list_7",
+        "parameters": [
+          {
+            "name": "config",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysConfig"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:config:list"
+        ]
+      }
+    },
+    "/system/config/export": {
+      "post": {
+        "tags": [
+          "系统参数"
+        ],
+        "summary": "导出系统参数",
+        "description": "按筛选条件生成 Excel 文件，并返回用于下载的文件信息。",
+        "operationId": "export_5",
+        "parameters": [
+          {
+            "name": "config",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysConfig"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:config:export"
+        ]
+      }
+    },
+    "/system/config/edit": {
+      "post": {
+        "tags": [
+          "系统参数"
+        ],
+        "summary": "更新系统参数",
+        "description": "提交记录 ID 和要更新的字段，返回保存结果。",
+        "operationId": "editSave_7",
+        "parameters": [
+          {
+            "name": "config",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysConfig"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:config:edit"
+        ]
+      }
+    },
+    "/system/config/checkConfigKeyUnique": {
+      "post": {
+        "tags": [
+          "系统参数"
+        ],
+        "summary": "检查参数键名是否可用",
+        "description": "检查系统参数键名是否重复，编辑时可提交当前参数 ID。",
+        "operationId": "checkConfigKeyUnique",
+        "parameters": [
+          {
+            "name": "config",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysConfig"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/config/add": {
+      "post": {
+        "tags": [
+          "系统参数"
+        ],
+        "summary": "新增系统参数",
+        "description": "提交表单字段，创建系统参数记录并返回处理结果。",
+        "operationId": "addSave_7",
+        "parameters": [
+          {
+            "name": "config",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysConfig"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:config:add"
+        ]
+      }
+    },
+    "/register": {
+      "post": {
+        "tags": [
+          "管理端会话"
+        ],
+        "summary": "注册管理端账号",
+        "description": "提交注册表单。系统开启管理端自助注册后可用。",
+        "operationId": "ajaxRegister",
+        "parameters": [
+          {
+            "name": "registerBody",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RegisterBody"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/monitor/operlog/remove": {
+      "post": {
+        "tags": [
+          "操作日志"
+        ],
+        "summary": "删除操作日志",
+        "description": "提交逗号分隔的 ids，删除对应记录。",
+        "operationId": "remove_8",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:operlog:remove"
+        ]
+      }
+    },
+    "/monitor/operlog/list": {
+      "post": {
+        "tags": [
+          "操作日志"
+        ],
+        "summary": "查询操作日志分页列表",
+        "description": "按筛选条件分页查询，返回记录列表和总数。",
+        "operationId": "list_8",
+        "parameters": [
+          {
+            "name": "operLog",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysOperLog"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:operlog:list"
+        ]
+      }
+    },
+    "/monitor/operlog/export": {
+      "post": {
+        "tags": [
+          "操作日志"
+        ],
+        "summary": "导出操作日志",
+        "description": "按筛选条件生成 Excel 文件，并返回用于下载的文件信息。",
+        "operationId": "export_6",
+        "parameters": [
+          {
+            "name": "operLog",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysOperLog"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:operlog:export"
+        ]
+      }
+    },
+    "/monitor/operlog/clean": {
+      "post": {
+        "tags": [
+          "操作日志"
+        ],
+        "summary": "清空操作日志",
+        "description": "删除该类日志的全部记录，返回处理结果。",
+        "operationId": "clean",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:operlog:remove"
+        ]
+      }
+    },
+    "/monitor/online/list": {
+      "post": {
+        "tags": [
+          "在线会话"
+        ],
+        "summary": "查询在线会话分页列表",
+        "description": "按筛选条件分页查询，返回记录列表和总数。",
+        "operationId": "list_9",
+        "parameters": [
+          {
+            "name": "userOnline",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysUserOnline"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:online:list"
+        ]
+      }
+    },
+    "/monitor/online/batchForceLogout": {
+      "post": {
+        "tags": [
+          "在线会话"
+        ],
+        "summary": "批量强制退出在线用户",
+        "description": "提交逗号分隔的会话 ID，使对应在线会话失效。",
+        "operationId": "batchForceLogout",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:online:batchForceLogout",
+          "monitor:online:forceLogout"
+        ]
+      }
+    },
+    "/monitor/logininfor/unlock": {
+      "post": {
+        "tags": [
+          "登录日志"
+        ],
+        "summary": "解除账号登录锁定",
+        "description": "按 loginName 清除登录失败重试记录，允许账号重新尝试登录。",
+        "operationId": "unlock",
+        "parameters": [
+          {
+            "name": "loginName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:logininfor:unlock"
+        ]
+      }
+    },
+    "/monitor/logininfor/remove": {
+      "post": {
+        "tags": [
+          "登录日志"
+        ],
+        "summary": "删除登录日志",
+        "description": "提交逗号分隔的 ids，删除对应记录。",
+        "operationId": "remove_9",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:logininfor:remove"
+        ]
+      }
+    },
+    "/monitor/logininfor/list": {
+      "post": {
+        "tags": [
+          "登录日志"
+        ],
+        "summary": "查询登录日志分页列表",
+        "description": "按筛选条件分页查询，返回记录列表和总数。",
+        "operationId": "list_10",
+        "parameters": [
+          {
+            "name": "logininfor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysLogininfor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:logininfor:list"
+        ]
+      }
+    },
+    "/monitor/logininfor/export": {
+      "post": {
+        "tags": [
+          "登录日志"
+        ],
+        "summary": "导出登录日志",
+        "description": "按筛选条件生成 Excel 文件，并返回用于下载的文件信息。",
+        "operationId": "export_7",
+        "parameters": [
+          {
+            "name": "logininfor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysLogininfor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:logininfor:export"
+        ]
+      }
+    },
+    "/monitor/logininfor/clean": {
+      "post": {
+        "tags": [
+          "登录日志"
+        ],
+        "summary": "清空登录日志",
+        "description": "删除该类日志的全部记录，返回处理结果。",
+        "operationId": "clean_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "monitor:logininfor:remove"
+        ]
+      }
+    },
+    "/login": {
+      "post": {
+        "tags": [
+          "管理端会话"
+        ],
+        "summary": "登录管理端",
+        "description": "提交用户名和密码。响应 code=0 表示登录成功，后续请求继续携带会话 Cookie。",
+        "operationId": "ajaxLogin",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/common/uploads": {
+      "post": {
+        "tags": [
+          "管理端文件"
+        ],
+        "summary": "批量上传管理端文件",
+        "description": "以 multipart/form-data 的 files 字段提交文件列表，返回上传后的路径和文件名。",
+        "operationId": "uploadFiles",
+        "parameters": [
+          {
+            "name": "files",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/common/upload": {
+      "post": {
+        "tags": [
+          "管理端文件"
+        ],
+        "summary": "上传管理端文件",
+        "description": "以 multipart/form-data 的 file 字段提交单个文件，返回可访问路径和文件名。",
+        "operationId": "uploadFile",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/couple/invites": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "生成四位情侣邀请码",
+        "description": "可提交自定义四位数字字符串（如 0042），省略 code 则随机生成。有效期 10 分钟，新码生成后替换旧码。",
+        "operationId": "createInvite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "邀请码和有效时长",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求体或字段格式错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "邀请码被占用或账号已绑定",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "登录服务暂时不可用，保留本地会话并稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/couple/invites/accept": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "使用邀请码绑定情侣空间",
+        "description": "提交对方的四位邀请码。两位账号均未绑定时才可成功，成功后立即消耗邀请。",
+        "operationId": "acceptInvite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "绑定成功，返回已更新的账号状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求体或字段格式错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "邀请码无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "使用了自己的邀请码或账号已绑定",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "尝试次数过多",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "登录服务暂时不可用，保留本地会话并稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "注册 App 账号",
+        "description": "填写账号和非空密码。昵称默认为账号，注册成功后可直接登录。",
+        "operationId": "register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "账号已创建"
+          },
+          "400": {
+            "description": "请求体或字段格式错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "用户名已注册",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "注册尝试次数过多",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "登录服务暂时不可用，保留本地会话并稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "无感刷新 App 令牌",
+        "description": "提交刷新令牌和一次操作生成的 UUID。60 秒内重试同一次请求时，沿用原来的 requestId。\n成功后同时替换两种令牌。收到 409 时等待同设备正在执行的刷新结果。\n",
+        "operationId": "refresh",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Refresh"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "令牌已轮换",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tokens"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求体或字段格式错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "REFRESH_INVALID，会话已过期或已撤销",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REFRESH_ALREADY_ROTATED，另一刷新请求已完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "登录服务暂时不可用，保留本地会话并稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "退出当前设备会话",
+        "description": "可提供访问令牌或在 JSON 中提交刷新令牌。退出可重复调用，成功返回 204。",
+        "operationId": "logout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Logout"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "当前会话已撤销"
+          },
+          "400": {
+            "description": "请求体或字段格式错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "登录服务暂时不可用，保留本地会话并稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "App 账号登录",
+        "description": "验证预建账号和密码，返回访问令牌、刷新令牌及 UTC Unix 秒过期时间。",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tokens"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求体或字段格式错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "账号或密码错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "尝试次数过多",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "登录服务暂时不可用，保留本地会话并稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/user/profile/checkPassword": {
+      "get": {
+        "tags": [
+          "个人资料"
+        ],
+        "summary": "校验当前密码",
+        "description": "用 password 校验当前登录账号的密码，返回布尔结果。",
+        "operationId": "checkPassword",
+        "parameters": [
+          {
+            "name": "password",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/user/importTemplate": {
+      "get": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "获取用户导入模板",
+        "description": "生成用户导入 Excel 模板，返回用于下载模板的文件信息。",
+        "operationId": "importTemplate",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:view"
+        ]
+      }
+    },
+    "/system/user/deptTreeData": {
+      "get": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "查询用户部门树",
+        "description": "返回用户管理页面可选的部门树。",
+        "operationId": "deptTreeData",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ztree"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:user:list"
+        ]
+      }
+    },
+    "/system/role/deptTreeData": {
+      "get": {
+        "tags": [
+          "角色管理"
+        ],
+        "summary": "查询角色权限部门树",
+        "description": "返回部门树，并标记该角色已关联的部门。",
+        "operationId": "deptTreeData_1",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ztree"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:role:edit"
+        ]
+      }
+    },
+    "/system/menu/roleMenuTreeData": {
+      "get": {
+        "tags": [
+          "菜单权限"
+        ],
+        "summary": "查询角色菜单树",
+        "description": "返回菜单树，并标记所选角色已经关联的菜单。",
+        "operationId": "roleMenuTreeData",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ztree"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/menu/menuTreeData": {
+      "get": {
+        "tags": [
+          "菜单权限"
+        ],
+        "summary": "查询菜单树",
+        "description": "返回当前用户可使用的菜单树，供选择菜单时使用。",
+        "operationId": "menuTreeData",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ztree"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/dict/treeData": {
+      "get": {
+        "tags": [
+          "字典类型"
+        ],
+        "summary": "查询字典类型树",
+        "description": "返回字典类型的树节点，供选择字典类型时使用。",
+        "operationId": "treeData",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ztree"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/system/dict/refreshCache": {
+      "get": {
+        "tags": [
+          "字典类型"
+        ],
+        "summary": "刷新字典缓存",
+        "description": "重新加载字典数据缓存，使最新的字典配置生效。",
+        "operationId": "refreshCache",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dict:remove"
+        ]
+      }
+    },
+    "/system/dept/treeData/{excludeId}": {
+      "get": {
+        "tags": [
+          "部门管理"
+        ],
+        "summary": "查询可选部门树",
+        "description": "返回部门树。传入 excludeId 时排除对应部门及其下级。",
+        "operationId": "treeDataExcludeChild",
+        "parameters": [
+          {
+            "name": "excludeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ztree"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:dept:list"
+        ]
+      }
+    },
+    "/system/config/refreshCache": {
+      "get": {
+        "tags": [
+          "系统参数"
+        ],
+        "summary": "刷新系统参数缓存",
+        "description": "重新加载系统参数缓存，使最新的参数值生效。",
+        "operationId": "refreshCache_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "x-shiro-permissions": [
+          "system:config:remove"
+        ]
+      }
+    },
+    "/common/download": {
+      "get": {
+        "tags": [
+          "管理端文件"
+        ],
+        "summary": "下载管理端导出文件",
+        "description": "按 fileName 下载先前生成的导出文件。delete 为 true 时，传输后清理该文件。",
+        "operationId": "fileDownload",
+        "parameters": [
+          {
+            "name": "fileName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "delete",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "导出文件",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/common/download/resource": {
+      "get": {
+        "tags": [
+          "管理端文件"
+        ],
+        "summary": "下载管理端资源",
+        "description": "按 resource 提供的资源路径下载文件，响应体为二进制附件。",
+        "operationId": "resourceDownload",
+        "parameters": [
+          {
+            "name": "resource",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "资源文件",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sukilog/days/{date}": {
+      "get": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "查询当天双方的 SukiLog",
+        "description": "返回当前情侣空间当天已发布的记录。双方记录均可用时，exportReady 为 true。",
+        "operationId": "day",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "description": "情侣空间日历日期",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11-17"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "当天记录，尚未发布时列表为空",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Day"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "日期、UUID 或请求参数无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "当前账号尚未绑定情侣空间",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "依赖服务暂时不可用或 OSS 尚未配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sukilog/calendar": {
+      "get": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "查询 SukiLog 月历",
+        "description": "按月份返回已发布记录的日期、作者和心情，供月历标记使用。",
+        "operationId": "calendar",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "情侣空间月份（YYYY-MM）",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "月份的心情标记列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarEntry"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "日期、UUID 或请求参数无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "当前账号尚未绑定情侣空间",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "依赖服务暂时不可用或 OSS 尚未配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "Suki App 服务状态"
+        ],
+        "summary": "检查 App 服务是否在线",
+        "description": "无需登录。MySQL 和 Redis 均可用时返回 200，任一不可用时返回 503。",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "App 服务可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppHealth"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Java 已响应，但 MySQL 或 Redis 暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppHealth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "查询自己的 App 账号",
+        "description": "返回当前账号及情侣空间 ID，未绑定时情侣空间 ID 为空。",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "当前账号和绑定状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "登录服务暂时不可用，保留本地会话并稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/media/status": {
+      "get": {
+        "tags": [
+          "SukiLog 文件"
+        ],
+        "summary": "检测文件服务",
+        "description": "ready 表示后端配置已加载。可带令牌验证 authorized，OSS 权限需要实际上传和下载验证。",
+        "operationId": "status",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "MediaToken": []
+          },
+          {}
+        ]
+      }
+    },
+    "/logout": {
+      "get": {
+        "tags": [
+          "管理端会话"
+        ],
+        "summary": "退出管理端",
+        "description": "结束当前管理端登录会话并跳转到登录页。",
+        "operationId": "logout_1",
+        "responses": {
+          "302": {
+            "description": "清除会话并重定向至登录页"
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ]
+      }
+    },
+    "/api/admin/session": {
+      "get": {
+        "tags": [
+          "Suki 后台管理"
+        ],
+        "operationId": "session",
+        "summary": "读取管理会话",
+        "description": "返回后台账号及写操作使用的 X-CSRF-Token。",
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "username": {
+                      "type": "string"
+                    },
+                    "csrfToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "需要超级管理员会话"
+          }
+        }
+      }
+    },
+    "/api/admin/monitor": {
+      "get": {
+        "tags": [
+          "Suki 后台管理"
+        ],
+        "operationId": "monitor",
+        "summary": "查看服务器监控",
+        "description": "采集当前后端进程及机器资源，探测 Redis 与 MySQL。",
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sampledAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "os": {
+                      "type": "string"
+                    },
+                    "javaVersion": {
+                      "type": "string"
+                    },
+                    "cores": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "uptimeMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "heapUsed": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "heapMax": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "diskFree": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "diskTotal": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "cpuLoad": {
+                      "type": "number"
+                    },
+                    "memoryTotal": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "memoryFree": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "health": {
+                      "type": "object",
+                      "properties": {
+                        "service": {
+                          "type": "string"
+                        },
+                        "online": {
+                          "type": "boolean"
+                        },
+                        "database": {
+                          "type": "boolean"
+                        },
+                        "redis": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "需要超级管理员会话"
+          }
+        }
+      }
+    },
+    "/api/admin/diary/media/{id}/thumbnail": {
+      "get": {
+        "tags": ["Suki 后台管理"],
+        "operationId": "diaryThumbnail",
+        "summary": "查看日记视频首帧缩略图",
+        "description": "超级管理员读取已发布日记视频的低分辨率首帧缩略图。",
+        "parameters": [{"name": "id", "in": "path", "description": "视频 UUID", "required": true, "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "JPEG 首帧缩略图", "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}}, "404": {"description": "缩略图尚未生成"}, "403": {"description": "需要超级管理员会话"}}
+      }
+    },
+    "/api/admin/diary/month": {
+      "get": {
+        "tags": ["Suki 后台管理"],
+        "operationId": "diaryMonth",
+        "summary": "查看 SukiLog 月历",
+        "description": "按情侣空间 ID 和月份返回当月日记日期、作者、心情、文字及关联视频。",
+        "security": [{"AdminSession": []}],
+        "parameters": [
+          {"name": "coupleId", "in": "query", "description": "情侣空间 ID", "required": true, "schema": {"type": "integer", "format": "int64"}},
+          {"name": "month", "in": "query", "description": "日历月份，格式 yyyy-MM", "required": true, "schema": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"}, "example": "2026-11"}
+        ],
+        "responses": {
+          "200": {"description": "当月日记记录", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/CalendarEntry"}}}}},
+          "400": {"description": "情侣空间 ID 或月份格式无效"},
+          "403": {"description": "需要超级管理员会话"}
+        }
+      }
+    },
+    "/api/admin/tables": {
+      "get": {
+        "tags": [
+          "Suki 后台管理"
+        ],
+        "operationId": "tables",
+        "summary": "列出后台数据表",
+        "description": "返回项目表及 SQL 表注释。",
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "需要超级管理员会话"
+          }
+        }
+      }
+    },
+    "/api/admin/tables/{table}": {
+      "get": {
+        "tags": [
+          "Suki 后台管理"
+        ],
+        "operationId": "rows",
+        "summary": "分页查看表数据",
+        "description": "返回字段中文备注和分页数据。",
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "table",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TablePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数无效"
+          },
+          "403": {
+            "description": "需要超级管理员会话"
+          },
+          "404": {
+            "description": "数据不存在"
+          }
+        }
+      }
+    },
+    "/api/admin/videos/{id}": {
+      "get": {
+        "tags": [
+          "Suki 后台管理"
+        ],
+        "operationId": "downloadVideo",
+        "summary": "下载 SukiLog 视频",
+        "description": "下载已上传的 OSS 视频。",
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数无效"
+          },
+          "403": {
+            "description": "需要超级管理员会话"
+          },
+          "404": {
+            "description": "数据不存在"
+          }
+        }
+      }
+    },
+    "/api/admin/logs": {
+      "post": {
+        "tags": ["Suki 后台管理"], "operationId": "createLog", "summary": "新增 SukiLog 日记",
+        "description": "创建一条心情日记，视频必须由该成员上传且已写入 OSS。",
+        "security": [{"AdminSession": []}],
+        "parameters": [{"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LogRow"}}}},
+        "responses": {"200": {"description": "日记已创建"}, "400": {"description": "请求参数无效"}, "403": {"description": "需要超级管理员会话"}, "409": {"description": "记录或视频状态不满足操作条件"}}
+      },
+      "put": {
+        "tags": ["Suki 后台管理"], "operationId": "updateLog", "summary": "更新 SukiLog 日记",
+        "description": "按情侣空间、用户和日期主键更新日记。",
+        "security": [{"AdminSession": []}],
+        "parameters": [{"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LogRow"}}}},
+        "responses": {"200": {"description": "日记已更新"}, "400": {"description": "请求参数无效"}, "403": {"description": "需要超级管理员会话"}, "409": {"description": "记录或视频状态不满足操作条件"}}
+      }
+    },
+    "/api/admin/logs/{coupleId}/{userId}/{logDate}": {
+      "delete": {
+        "tags": ["Suki 后台管理"], "operationId": "deleteLog", "summary": "删除 SukiLog 日记",
+        "description": "按情侣空间、用户和日期主键删除日记；保留关联 OSS 视频。",
+        "security": [{"AdminSession": []}],
+        "parameters": [
+          {"name": "coupleId", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64"}},
+          {"name": "userId", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64"}},
+          {"name": "logDate", "in": "path", "required": true, "schema": {"type": "string", "format": "date"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {"200": {"description": "日记已删除"}, "403": {"description": "需要超级管理员会话"}, "409": {"description": "日记不存在"}}
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "MediaError": {
+        "required": [
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SaveEntry": {
+        "type": "object",
+        "properties": {
+          "mood": {
+            "type": "string",
+            "example": "Happy",
+            "enum": [
+              "Love",
+              "Happy",
+              "Sad",
+              "Calm",
+              "Irritated",
+              "Tired",
+              "Angry",
+              "Excited"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "description": "心情文字，最多 500 字",
+            "example": "今天一起出去走走"
+          },
+          "mediaId": {
+            "type": "string",
+            "description": "自己已上传的视频 UUID"
+          }
+        }
+      },
+      "Entry": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "Love",
+              "Happy",
+              "Sad",
+              "Calm",
+              "Irritated",
+              "Tired",
+              "Angry",
+              "Excited"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "mediaId": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MediaReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contentType": {
+            "type": "string"
+          }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contentType": {
+            "type": "string"
+          }
+        }
+      },
+      "AjaxResult": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "boolean"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "warn": {
+            "type": "boolean"
+          },
+          "empty": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": {
+          "type": "object"
+        }
+      },
+      "SysDept": {
+        "required": [
+          "deptName",
+          "orderNum"
+        ],
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "deptId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "parentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ancestors": {
+            "type": "string"
+          },
+          "deptName": {
+            "maxLength": 30,
+            "minLength": 0,
+            "type": "string"
+          },
+          "orderNum": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "leader": {
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 11,
+            "minLength": 0,
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": "string",
+            "format": "email"
+          },
+          "status": {
+            "type": "string"
+          },
+          "delFlag": {
+            "type": "string"
+          },
+          "parentName": {
+            "type": "string"
+          }
+        }
+      },
+      "SysRole": {
+        "required": [
+          "roleKey",
+          "roleName",
+          "roleSort"
+        ],
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "roleId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "roleName": {
+            "maxLength": 30,
+            "minLength": 0,
+            "type": "string"
+          },
+          "roleKey": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "roleSort": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "dataScope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "delFlag": {
+            "type": "string"
+          },
+          "flag": {
+            "type": "boolean"
+          },
+          "menuIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "deptIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "permissions": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "admin": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SysUser": {
+        "required": [
+          "loginName"
+        ],
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deptId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "parentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "roleId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "loginName": {
+            "maxLength": 30,
+            "minLength": 0,
+            "type": "string"
+          },
+          "userName": {
+            "maxLength": 30,
+            "minLength": 0,
+            "type": "string"
+          },
+          "userType": {
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": "string",
+            "format": "email"
+          },
+          "phonenumber": {
+            "maxLength": 11,
+            "minLength": 0,
+            "type": "string"
+          },
+          "sex": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "delFlag": {
+            "type": "string"
+          },
+          "loginIp": {
+            "type": "string"
+          },
+          "loginDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pwdUpdateDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dept": {
+            "$ref": "#/components/schemas/SysDept"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SysRole"
+            }
+          },
+          "roleIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "postIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "admin": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TableDataInfo": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          }
+        }
+      },
+      "SysUserRole": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "roleId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SysPost": {
+        "required": [
+          "postCode",
+          "postName",
+          "postSort"
+        ],
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "postId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "postCode": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          },
+          "postName": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": "string"
+          },
+          "postSort": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "flag": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SysMenu": {
+        "required": [
+          "menuName",
+          "menuType",
+          "orderNum"
+        ],
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "menuId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "menuName": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": "string"
+          },
+          "parentName": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderNum": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "menuType": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "visible": {
+            "type": "string"
+          },
+          "isRefresh": {
+            "type": "string"
+          },
+          "perms": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SysMenu"
+            }
+          }
+        }
+      },
+      "SysDictType": {
+        "required": [
+          "dictName",
+          "dictType"
+        ],
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "dictId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dictName": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "dictType": {
+            "maxLength": 100,
+            "minLength": 0,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SysDictData": {
+        "required": [
+          "dictLabel",
+          "dictType",
+          "dictValue"
+        ],
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "dictCode": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dictSort": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dictLabel": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "dictValue": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "dictType": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "cssClass": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "listClass": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SysConfig": {
+        "required": [
+          "configKey",
+          "configName",
+          "configValue"
+        ],
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "configId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "configName": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "configKey": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "configValue": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "configType": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterBody": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "rememberMe": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SysOperLog": {
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "operId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "businessType": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "businessTypes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "method": {
+            "type": "string"
+          },
+          "requestMethod": {
+            "type": "string"
+          },
+          "operatorType": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "operName": {
+            "type": "string"
+          },
+          "deptName": {
+            "type": "string"
+          },
+          "operUrl": {
+            "type": "string"
+          },
+          "operIp": {
+            "type": "string"
+          },
+          "operLocation": {
+            "type": "string"
+          },
+          "operParam": {
+            "type": "string"
+          },
+          "jsonResult": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errorMsg": {
+            "type": "string"
+          },
+          "operTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "costTime": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OnlineSession": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "loginName": {
+            "type": "string"
+          },
+          "deptName": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "browser": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "on_line",
+              "off_line"
+            ]
+          },
+          "attributeChanged": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "object"
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "lastAccessTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "timeout": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "startTimestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attributeKeys": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "stopTimestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SysUserOnline": {
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "deptName": {
+            "type": "string"
+          },
+          "loginName": {
+            "type": "string"
+          },
+          "ipaddr": {
+            "type": "string"
+          },
+          "loginLocation": {
+            "type": "string"
+          },
+          "browser": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "startTimestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastAccessTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expireTime": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "on_line",
+              "off_line"
+            ]
+          },
+          "session": {
+            "$ref": "#/components/schemas/OnlineSession"
+          },
+          "sessionData": {
+            "type": "string",
+            "format": "byte"
+          }
+        }
+      },
+      "SysLogininfor": {
+        "type": "object",
+        "properties": {
+          "createBy": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateBy": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "infoId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "loginName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "ipaddr": {
+            "type": "string"
+          },
+          "loginLocation": {
+            "type": "string"
+          },
+          "browser": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "loginTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LoginForm": {
+        "required": [
+          "password",
+          "username"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "format": "password"
+          },
+          "rememberMe": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InviteRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{4}$",
+            "type": "string",
+            "example": "0042"
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Invite": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "username": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "coupleId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timeZone": {
+            "type": "string"
+          }
+        }
+      },
+      "Registration": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "example": "suki_a"
+          },
+          "password": {
+            "type": "string",
+            "description": "密码需填写",
+            "format": "password",
+            "writeOnly": true
+          }
+        }
+      },
+      "Refresh": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "刷新重试复用的请求 UUID",
+            "format": "uuid"
+          }
+        }
+      },
+      "Tokens": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          },
+          "accessExpiresAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refreshExpiresAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Logout": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Login": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "example": "suki_a"
+          },
+          "password": {
+            "type": "string",
+            "description": "密码需填写",
+            "format": "password",
+            "writeOnly": true
+          }
+        }
+      },
+      "Ztree": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "nocheck": {
+            "type": "boolean"
+          },
+          "pId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Day": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "exportReady": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          }
+        }
+      },
+      "CalendarEntry": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "Love",
+              "Happy",
+              "Sad",
+              "Calm",
+              "Irritated",
+              "Tired",
+              "Angry",
+              "Excited"
+            ]
+          }
+        }
+      },
+      "AppHealth": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "database": {
+            "type": "boolean"
+          },
+          "redis": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "authorized": {
+            "type": "boolean"
+          },
+          "maxBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Column": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "key": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "TablePage": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Column"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "LogRow": {
+        "type": "object",
+        "properties": {
+          "coupleId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "logDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "mood": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "mediaId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "coupleId",
+          "userId",
+          "logDate"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "AdminSession": {
+        "type": "apiKey",
+        "description": "登录管理端后获得的会话 Cookie。",
+        "name": "JSESSIONID",
+        "in": "cookie"
+      },
+      "MediaToken": {
+        "type": "http",
+        "description": "后端 suki.media.token 的值。",
+        "scheme": "bearer"
+      },
+      "AppAccessToken": {
+        "type": "http",
+        "description": "App 登录或刷新后取得的访问令牌。",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
