@@ -1,8 +1,10 @@
 package com.suki.diary
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import android.graphics.Bitmap
+import android.util.Base64
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.ByteArrayOutputStream
@@ -14,6 +16,8 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.time.LocalDate
 import java.util.Locale
 
 const val LocalMediaServer = "http://127.0.0.1:8080"
@@ -52,26 +56,22 @@ object MediaApi {
             }
         } catch (_: IOException) {
             false
+        } catch (_: org.json.JSONException) {
+            false
+        } catch (_: IllegalArgumentException) {
+            false
         }
     }
 
-    suspend fun upload(connection: MediaConnection, file: File) = withContext(Dispatchers.IO) {
+    suspend fun upload(connection: MediaConnection, file: File, progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
         val path = videoPath(file)
         val length = file.length()
         if (!file.isFile || length < 16) throw MediaRequestException("本机原片不存在")
         if (length > MaxVideoBytes) throw MediaRequestException("视频不能超过 24 MiB")
-        request(connection, path, "PUT", "/api/v1/media") { http ->
-            http.doOutput = true
-            http.setRequestProperty("Content-Type", VideoType)
-            http.setFixedLengthStreamingMode(length)
-            http.outputStream.use { output ->
-                file.inputStream().use { input -> input.copyTo(output) }
-            }
-            checkStatus(http)
-            val receipt = http.inputStream.use(::readJson)
-            if (receipt.optString("id") != file.nameWithoutExtension || receipt.optLong("size") != length ||
-                receipt.optString("contentType") != VideoType
-            ) throw MediaRequestException("上传回执无效")
+        val job = coroutineContext[kotlinx.coroutines.Job]
+        val checksum = file.inputStream().use { digest(it) { job?.ensureActive() } }
+        uploadToOss(connection, path, "video", length, checksum) { http ->
+            sendFile(http, file, length, job, progress)
         }
         uploadThumbnail(connection, file)
     }
@@ -87,12 +87,9 @@ object MediaApi {
                 output.toByteArray()
             }
             if (bytes.size > 128 * 1024) throw MediaRequestException("生成的首帧缩略图超过 128 KiB")
-            request(connection, "${videoPath(video)}/thumbnail", "PUT", "/api/v1/media") { http ->
-                http.doOutput = true
-                http.setRequestProperty("Content-Type", "image/jpeg")
-                http.setFixedLengthStreamingMode(bytes.size)
+            uploadToOss(connection, videoPath(video), "thumbnail", bytes.size.toLong(),
+                bytes.inputStream().use { digest(it) }) { http ->
                 http.outputStream.use { it.write(bytes) }
-                checkStatus(http)
             }
         } finally {
             if (thumbnail !== frame) thumbnail.recycle()
@@ -102,13 +99,18 @@ object MediaApi {
 
     suspend fun download(connection: MediaConnection, file: File) = withContext(Dispatchers.IO) {
         val path = videoPath(file)
-        request(connection, path, "GET", "/api/v1/media") { http ->
-            http.setRequestProperty("Accept", VideoType)
+        val link = request(connection, "$path/download-url", "GET", "/api/v1/media") { http ->
             checkStatus(http)
+            http.inputStream.use(::readJson).getString("url")
+        }
+        ossRequest(link, "GET") { http ->
+            http.setRequestProperty("Accept", VideoType)
+            checkOssStatus(http)
             val length = http.getHeaderFieldLong("Content-Length", -1L)
             if (http.contentType?.substringBefore(';') != VideoType || length !in 16L..MaxVideoBytes) {
                 throw MediaRequestException("下载响应不是有效 MP4")
             }
+            file.parentFile?.mkdirs()
             val temp = File.createTempFile("suki-", ".part", file.parentFile)
             try {
                 val copied = http.inputStream.use { input ->
@@ -125,6 +127,93 @@ object MediaApi {
         }
     }
 
+    private data class UploadDigest(val sha256: String, val contentMd5: String)
+
+    private fun digest(input: InputStream, checkCancelled: () -> Unit = {}): UploadDigest {
+        val sha256 = MessageDigest.getInstance("SHA-256")
+        val md5 = MessageDigest.getInstance("MD5")
+        val buffer = ByteArray(32 * 1024)
+        while (true) {
+            checkCancelled()
+            val count = input.read(buffer)
+            if (count < 0) break
+            sha256.update(buffer, 0, count)
+            md5.update(buffer, 0, count)
+        }
+        val hash = sha256.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        return UploadDigest(hash, Base64.encodeToString(md5.digest(), Base64.NO_WRAP))
+    }
+
+    private fun uploadToOss(
+        connection: MediaConnection,
+        path: String,
+        kind: String,
+        size: Long,
+        digest: UploadDigest,
+        send: (HttpURLConnection) -> Unit
+    ) {
+        val endpoint = "$path/uploads/$kind"
+        val upload = mediaJson(connection, endpoint, JSONObject()
+            .put("size", size).put("sha256", digest.sha256).put("contentMd5", digest.contentMd5))
+        if (upload.isNull("uploadId")) return
+        val uploadId = upload.getString("uploadId")
+        val link = upload.getJSONObject("link")
+        val headers = link.getJSONObject("headers")
+        ossRequest(link.getString("url"), "PUT") { http ->
+            http.doOutput = true
+            http.setFixedLengthStreamingMode(size)
+            for (header in headers.keys()) {
+                // Fixed-length mode writes the signed Content-Length.
+                if (!header.equals("Content-Length", ignoreCase = true)) {
+                    http.setRequestProperty(header, headers.getString(header))
+                }
+            }
+            send(http)
+            checkOssStatus(http)
+        }
+        val receipt = mediaJson(connection, "$endpoint/confirm", JSONObject().put("uploadId", uploadId))
+        if (receipt.optString("id") != path.substringAfterLast('/') ||
+            receipt.optString("contentType") != VideoType ||
+            (kind == "video" && receipt.optLong("size") != size)) {
+            throw MediaRequestException("上传回执无效")
+        }
+    }
+
+    private fun mediaJson(connection: MediaConnection, path: String, body: JSONObject): JSONObject =
+        request(connection, path, "POST", "/api/v1/media") { http ->
+            val bytes = body.toString().toByteArray(Charsets.UTF_8)
+            http.doOutput = true
+            http.setRequestProperty("Content-Type", "application/json")
+            http.setFixedLengthStreamingMode(bytes.size)
+            http.outputStream.use { it.write(bytes) }
+            checkStatus(http)
+            http.inputStream.use(::readJson)
+        }
+
+    private fun <T> ossRequest(url: String, method: String, action: (HttpURLConnection) -> T): T {
+        val uri = runCatching { URI(url) }.getOrNull()
+        if (uri == null || !uri.scheme.equals("https", ignoreCase = true) ||
+            uri.host == null || uri.userInfo != null || uri.fragment != null) {
+            throw MediaRequestException("OSS 地址无效")
+        }
+        val http = uri.toURL().openConnection() as HttpURLConnection
+        try {
+            http.requestMethod = method
+            http.instanceFollowRedirects = false
+            http.connectTimeout = 6000
+            http.readTimeout = 30000
+            http.setRequestProperty("Accept-Encoding", "identity")
+            return action(http)
+        } finally {
+            http.disconnect()
+        }
+    }
+
+    private fun checkOssStatus(http: HttpURLConnection) {
+        val status = http.responseCode
+        if (status !in 200..299) throw MediaRequestException("OSS 请求失败（HTTP $status），请重试")
+    }
+
     private fun videoPath(file: File): String {
         val id = file.nameWithoutExtension
         if (file.extension != "mp4" || !ClipId.matches(id)) throw MediaRequestException("视频文件名无效")
@@ -132,8 +221,79 @@ object MediaApi {
     }
 
     suspend fun appJson(connection: MediaConnection, path: String, method: String = "GET", body: JSONObject? = null): Any? =
+        versionedJson(connection, "/api/v1", path, method, body)
+
+    internal suspend fun timelineJson(connection: MediaConnection, path: String, method: String, body: JSONObject?): Any? =
+        versionedJson(connection, "/api/v2/sukilog", path, method, body)
+
+    internal suspend fun backgroundManifest(connection: MediaConnection, couple: Long, etag: String?): Pair<String?, JSONObject>? =
         withContext(Dispatchers.IO) {
-            request(connection, path, method, "/api/v1") { http ->
+            request(connection, "/couple/backgrounds?coupleId=$couple", "GET", "/api/v1") { http ->
+                etag?.let { http.setRequestProperty("If-None-Match", it) }
+                if (http.responseCode == HttpURLConnection.HTTP_NOT_MODIFIED) return@request null
+                checkStatus(http)
+                http.getHeaderField("ETag") to http.inputStream.use(::readJson)
+            }
+        }
+
+    internal suspend fun backgroundImage(connection: MediaConnection, couple: Long, target: String, revision: Long): ByteArray =
+        withContext(Dispatchers.IO) {
+            request(connection, "/couple/backgrounds/$target/image?coupleId=$couple&revision=$revision", "GET", "/api/v1") { http ->
+                http.setRequestProperty("Accept", "image/jpeg")
+                checkStatus(http)
+                val bytes = ByteArrayOutputStream()
+                http.inputStream.use { copyLimited(it, bytes, MaxSharedBackgroundBytes.toLong()) { ensureActive() } }
+                if (http.contentLengthLong >= 0 && http.contentLengthLong != bytes.size().toLong()) {
+                    throw IOException("背景图片下载不完整")
+                }
+                bytes.toByteArray()
+            }
+        }
+
+    internal suspend fun saveBackground(
+        connection: MediaConnection, couple: Long, target: String, revision: Long, image: ByteArray?,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val method = if (image == null) "DELETE" else "PUT"
+        request(connection, "/couple/backgrounds/$target?coupleId=$couple&revision=$revision", method, "/api/v1") { http ->
+            if (image != null) {
+                http.doOutput = true
+                http.setRequestProperty("Content-Type", "image/jpeg")
+                http.setFixedLengthStreamingMode(image.size)
+                http.outputStream.use { it.write(image) }
+            }
+            checkStatus(http)
+            http.inputStream.use(::readJson)
+        }
+    }
+
+    internal suspend fun avatarImage(
+        connection: MediaConnection, viewer: Long, user: Long, revision: Long, thumbnail: Boolean,
+    ): ByteArray = withContext(Dispatchers.IO) {
+        request(connection, "/avatars/$user?viewer=$viewer&revision=$revision&thumbnail=$thumbnail", "GET", "/api/v1") { http ->
+            http.setRequestProperty("Accept", "image/jpeg")
+            checkStatus(http)
+            val output = ByteArrayOutputStream()
+            val limit = if (thumbnail) 64L * 1024 else 512L * 1024
+            http.inputStream.use { copyLimited(it, output, limit) { ensureActive() } }
+            output.toByteArray()
+        }
+    }
+
+    internal suspend fun saveAvatar(connection: MediaConnection, viewer: Long, bytes: ByteArray): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(connection, "/avatars/me?viewer=$viewer", "PUT", "/api/v1") { http ->
+                http.doOutput = true
+                http.setRequestProperty("Content-Type", "image/jpeg")
+                http.setFixedLengthStreamingMode(bytes.size)
+                http.outputStream.use { it.write(bytes) }
+                checkStatus(http)
+                http.inputStream.use(::readJson)
+            }
+        }
+
+    private suspend fun versionedJson(connection: MediaConnection, prefix: String, path: String, method: String, body: JSONObject?): Any? =
+        withContext(Dispatchers.IO) {
+            request(connection, path, method, prefix) { http ->
                 if (body != null) {
                     val bytes = body.toString().toByteArray(Charsets.UTF_8)
                     http.doOutput = true
@@ -151,6 +311,77 @@ object MediaApi {
                         throw MediaRequestException("后端返回的内容不是 Suki App 接口响应")
                     }
                 }
+            }
+        }
+
+    internal suspend fun timelineCover(connection: MediaConnection, file: File): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        val path = videoPath(file)
+        val link = request(connection, "$path/thumbnail-url", "GET", "/api/v1/media") { http ->
+            checkStatus(http)
+            http.inputStream.use(::readJson).getString("url")
+        }
+        ossRequest(link, "GET") { http ->
+            checkStatus(http)
+            http.inputStream.use { input ->
+                val bytes = ByteArrayOutputStream()
+                copyLimited(input, bytes, 2L * 1024 * 1024)
+                val data = bytes.toByteArray()
+                android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size)
+            }
+        }
+    }
+
+    suspend fun uploadAlbumPhoto(connection: MediaConnection, path: String, date: LocalDate, file: File,
+                                 progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        val length = file.length()
+        if (length !in 1..AlbumPhotoMaxBytes.toLong()) throw MediaRequestException("本机照片无效或已丢失")
+        request(connection, "$path?captureDate=$date", "PUT", "/api/v1") { http ->
+            http.doOutput = true
+            http.setRequestProperty("Content-Type", "image/jpeg")
+            http.setFixedLengthStreamingMode(length)
+            sendFile(http, file, length, coroutineContext[kotlinx.coroutines.Job], progress)
+            checkStatus(http)
+        }
+    }
+
+    private fun sendFile(http: HttpURLConnection, file: File, length: Long, job: kotlinx.coroutines.Job?, progress: (Int) -> Unit) {
+        progress(0)
+        file.inputStream().use { input ->
+            http.outputStream.use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var sent = 0L
+                var previous = 0
+                while (true) {
+                    job?.ensureActive()
+                    val count = input.read(buffer)
+                    if (count == -1) break
+                    output.write(buffer, 0, count)
+                    sent += count
+                    val percent = (sent * 100 / length).toInt()
+                    if (previous != percent) progress(percent)
+                    previous = percent
+                }
+            }
+        }
+    }
+
+    suspend fun downloadAlbumPhoto(connection: MediaConnection, path: String, thumbnail: Boolean, file: File) =
+        withContext(Dispatchers.IO) {
+            val job = coroutineContext[kotlinx.coroutines.Job]
+            request(connection, "$path?thumbnail=$thumbnail", "GET", "/api/v1") { http ->
+                http.setRequestProperty("Accept", "image/jpeg, application/json;q=0.8")
+                http.readTimeout = if (thumbnail) 8000 else 15000
+                checkStatus(http)
+                if (http.contentType?.substringBefore(';') != "image/jpeg") throw MediaRequestException("照片无法读取")
+                val length = http.getHeaderFieldLong("Content-Length", -1L)
+                val limit = AlbumPhotoMaxBytes.toLong()
+                if (length > limit) throw MediaRequestException("照片超过大小限制")
+                val copied = http.inputStream.use { input ->
+                    file.outputStream().buffered().use { output ->
+                        copyLimited(input, output, limit) { job?.ensureActive() }
+                    }
+                }
+                if (copied == 0L || (length >= 0 && length != copied)) throw MediaRequestException("照片下载不完整")
             }
         }
 
@@ -202,10 +433,11 @@ object MediaApi {
         }
     }
 
-    private fun copyLimited(input: InputStream, output: OutputStream, limit: Long): Long {
+    private fun copyLimited(input: InputStream, output: OutputStream, limit: Long, checkCancelled: () -> Unit = {}): Long {
         val buffer = ByteArray(32 * 1024)
         var total = 0L
         while (true) {
+            checkCancelled()
             val count = input.read(buffer)
             if (count == -1) return total
             total += count

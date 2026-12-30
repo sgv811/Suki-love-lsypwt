@@ -1,8 +1,14 @@
 <resources>
-    <style name="Theme.Suki" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.Suki.Base" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowBackground">#FAF7F2</item>
         <item name="android:colorAccent">#FFC77D</item>
+    </style>
+    <style name="Theme.Suki" parent="Theme.Suki.Base" />
+    <style name="Theme.Suki.DatePicker" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#DE651F</item>
+        <item name="android:colorBackgroundFloating">#FFF1E6</item>
+        <item name="android:windowBackground">@drawable/suki_date_dialog_background</item>
+        <item name="android:backgroundDimAmount">0.60</item>
     </style>
 </resources>

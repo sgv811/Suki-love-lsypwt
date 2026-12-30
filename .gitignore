@@ -1,4 +1,28 @@
-# Ignore Intellij IDEA project files
+# IDE and OS metadata
+SukiServer/.idea
 .idea/
-# Ignore log files
-/logs/
+.vscode/
+/.codex-attachments/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local environment and private key files
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Server build, local configuration, and runtime data
+/SukiServer/target/
+/SukiServer/src/main/resources/application-lsy.yml
+/SukiServer/src/main/resources/application-prod.yml
+logs/
+*.log
+shared-files/
+/SukiServer/db-backups/
+

@@ -1,0 +1,6 @@
+<resources>
+    <style name="SukiSheetMotion">
+        <item name="android:windowEnterAnimation">@anim/suki_sheet_enter</item>
+        <item name="android:windowExitAnimation">@anim/suki_sheet_exit</item>
+    </style>
+</resources>

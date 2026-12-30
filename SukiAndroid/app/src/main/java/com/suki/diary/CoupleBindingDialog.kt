@@ -100,10 +100,10 @@ private fun CoupleBindingForm(
     if (feedback.isNotEmpty()) Text(feedback, color = Ink, fontSize = 12.sp)
 }
 
-@Preview(name = "情侣绑定弹窗内容", widthDp = 360, showBackground = true)
+@Preview(name = "情侣绑定弹窗", widthDp = 360, heightDp = 580, showBackground = true)
 @Composable
 private fun CoupleBindingPreview() = SukiTheme {
-    Column(Modifier.fillMaxWidth().background(Paper).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    SukiDialog("绑定情侣", dismiss = {}) {
         CoupleBindingForm("", {}, "0042", "", false, {}, {}, {})
     }
 }

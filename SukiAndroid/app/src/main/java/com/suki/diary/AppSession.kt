@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -31,9 +32,12 @@ data class AppProfile(val userId: Long, val nickname: String, val coupleId: Long
 internal fun storageKey(value: String): String = MessageDigest.getInstance("SHA-256")
     .digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 
+internal class SavedLogin(val username: String, val password: String)
+
 internal class AppSession(context: Context, val address: String) {
     private val mutex = Mutex()
     private val store = TokenFile(context, address)
+    private val loginStore = TokenFile(context, address, prefix = "saved-login-")
     private var saved: JSONObject? = store.read()
     private var access = ""
     private var accessUntil = 0L
@@ -43,8 +47,31 @@ internal class AppSession(context: Context, val address: String) {
     val loginRequired: Boolean get() = saved?.optBoolean("loginRequired") == true
     val savedUsername: String get() = saved?.optString("username").orEmpty()
 
-    suspend fun login(username: String, password: String): AppProfile = mutex.withLock {
-        authenticate(username, password)
+    suspend fun login(username: String, password: String, rememberLogin: Boolean): AppProfile = mutex.withLock {
+        authenticate(username, password, rememberLogin)
+    }
+
+    suspend fun savedLogins(): List<SavedLogin> = mutex.withLock { readSavedLogins() }
+
+    private suspend fun readSavedLogins(): List<SavedLogin> = withContext(Dispatchers.IO) {
+        val value = loginStore.read() ?: return@withContext emptyList()
+        val list = value.optJSONArray("logins") ?: JSONArray().put(value)
+        (0 until minOf(list.length(), 5)).mapNotNull { index ->
+            val entry = list.optJSONObject(index) ?: return@mapNotNull null
+            val username = entry.optString("username")
+            val password = entry.optString("password")
+            if (username.isNotBlank() && password.isNotEmpty()) SavedLogin(username, password) else null
+        }
+    }
+
+    private suspend fun writeSavedLogins(logins: List<SavedLogin>) {
+        if (logins.isEmpty()) {
+            loginStore.clear()
+            return
+        }
+        val list = JSONArray()
+        logins.take(5).forEach { list.put(JSONObject().put("username", it.username).put("password", it.password)) }
+        loginStore.write(JSONObject().put("logins", list))
     }
 
     suspend fun register(username: String, password: String) {
@@ -111,8 +138,10 @@ internal class AppSession(context: Context, val address: String) {
             access = ""
             accessUntil = 0L
             val username = previous.optString("username")
-            val password = previous.optString("password")
-            if (username.isBlank() || password.isBlank()) {
+            val history = readSavedLogins()
+            val savedLogin = history.firstOrNull { it.username.equals(username, ignoreCase = true) }
+            val password = savedLogin?.password ?: previous.optString("password")
+            if (username.isBlank() || password.isEmpty()) {
                 markLoginRequired(previous)
                 throw loginRequiredError()
             }
@@ -120,6 +149,7 @@ internal class AppSession(context: Context, val address: String) {
                 authenticate(username, password)
             } catch (loginError: MediaRequestException) {
                 if (loginError.code != "LOGIN_INVALID") throw loginError
+                if (savedLogin != null) writeSavedLogins(history - savedLogin)
                 markLoginRequired(previous)
                 throw MediaRequestException("保存的登录凭据已失效，请重新登录", 401, "LOGIN_REQUIRED")
             }
@@ -127,10 +157,19 @@ internal class AppSession(context: Context, val address: String) {
         return access
     }
 
-    private suspend fun authenticate(username: String, password: String): AppProfile {
+    private suspend fun authenticate(username: String, password: String, rememberLogin: Boolean? = null): AppProfile {
         val tokens = json("/auth/login", "POST", JSONObject().put("username", username).put("password", password))
-        val user = AppProfile(json("/auth/me", token = tokens.getString("accessToken")))
-        replace(tokens, user, username, password)
+        val user = AppProfile(tokens.optJSONObject("profile")
+            ?: json("/auth/me", token = tokens.getString("accessToken")))
+        if (rememberLogin != null) {
+            val history = readSavedLogins()
+            val others = history.filterNot { it.username.equals(username, ignoreCase = true) }
+            if (rememberLogin) writeSavedLogins(listOf(SavedLogin(username, password)) + others)
+            else if (others.size != history.size) writeSavedLogins(others)
+        }
+        // Existing sessions can still recover with their legacy credential until the next explicit login.
+        val legacyPassword = saved?.optString("password")?.takeIf { rememberLogin == null && it.isNotEmpty() }
+        replace(tokens, user, username, legacyPassword)
         return user
     }
 
@@ -168,8 +207,8 @@ internal class AppSession(context: Context, val address: String) {
     }
 }
 
-private class TokenFile(context: Context, address: String) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "session-" + storageKey(address)))
+private class TokenFile(context: Context, address: String, prefix: String = "session-") {
+    private val file = AtomicFile(File(context.noBackupFilesDir, prefix + storageKey(address)))
     private val alias = "suki-app-session-v1"
 
     fun read(): JSONObject? = runCatching {

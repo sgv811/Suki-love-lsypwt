@@ -11,8 +11,8 @@ android {
         applicationId = "com.suki.diary"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.2.3"
+        versionCode = 18
+        versionName = "0.2.11"
     }
 
     buildFeatures { compose = true }

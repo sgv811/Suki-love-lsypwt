@@ -1,0 +1,2451 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Suki App 后端接口",
+    "description": "恋爱记录 App（SukiLog、情侣空间、恋爱相册）使用的接口。错误响应统一为 {\"code\":\"错误码\",\"message\":\"中文提示\"}。",
+    "version": "2.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "SukiLog 日记与视频",
+      "description": "每日心情、视频与月历。"
+    },
+    {
+      "name": "Suki App 服务状态",
+      "description": "客户端切换后端地址时用于探测服务是否在线。"
+    },
+    {
+      "name": "Suki App 登录与绑定",
+      "description": "App 账号、令牌与情侣空间绑定。"
+    },
+    {
+      "name": "后台认证",
+      "description": "管理员账号与会话。"
+    },
+    {
+      "name": "恋爱相册",
+      "description": "情侣空间共享相册与照片。"
+    }
+  ],
+  "paths": {
+    "/api/v2/sukilog/timeline": {
+      "get": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "查看当前及待生效的拍摄模式",
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要有效 JWT"
+          },
+          "403": {
+            "description": "需要当前空间成员权限"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "安排第二天切换模式（24 小时 00:00，时间段 06:00）",
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "HOURLY",
+                      "PERIODS"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或拍摄节点无效"
+          },
+          "401": {
+            "description": "需要有效 JWT"
+          },
+          "403": {
+            "description": "需要当前空间成员权限"
+          },
+          "409": {
+            "description": "视频尚未确认或记录版本冲突"
+          }
+        }
+      }
+    },
+    "/api/v2/sukilog/days/{date}": {
+      "get": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "查看当天的节点和双方视频",
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineDay"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要有效 JWT"
+          },
+          "403": {
+            "description": "需要当前空间成员权限"
+          }
+        }
+      }
+    },
+    "/api/v2/sukilog/check-ins": {
+      "get": {
+        "tags": ["SukiLog 日记与视频"],
+        "summary": "当前情侣空间的双方打卡统计",
+        "security": [{"AppAccessToken": []}],
+        "responses": {
+          "200": {
+            "description": "累计条数与共同打卡天数读取已保存的统计。条数包含现存的时间线及原每日记录，共同天数按归档日期累计，今日状态按空间时区的自然日计算。",
+            "content": {"application/json": {"schema": {
+              "type": "object",
+              "required": ["date", "mine", "partner", "sharedDays", "points", "pointsBalance", "mineToday", "partnerToday"],
+              "properties": {
+                "date": {"type": "string", "format": "date"},
+                "mine": {"type": "integer", "format": "int64"},
+                "partner": {"type": "integer", "format": "int64"},
+                "sharedDays": {"type": "integer", "format": "int64"},
+                "points": {"type": "integer", "format": "int64", "description": "兼容旧版 App 的积分余额。"},
+                "pointsBalance": {"type": "integer", "format": "int64", "description": "当前账号的账本积分余额，旧打卡不补发积分。"},
+                "mineToday": {"type": "boolean"},
+                "partnerToday": {"type": "boolean"}
+              }
+            }}}
+          },
+          "401": {"description": "需要有效 JWT"},
+          "403": {"description": "需要当前空间成员权限"}
+        }
+      }
+    },
+    "/api/v1/points": {
+      "get": {
+        "tags": ["SukiLog 日记与视频"],
+        "summary": "查看自己的积分余额和流水",
+        "security": [{"AppAccessToken": []}],
+        "parameters": [{
+          "name": "before", "in": "query", "schema": {"type": "integer", "format": "int64"},
+          "description": "上一页的 nextBefore。首页省略此参数。"
+        }],
+        "responses": {
+          "200": {
+            "description": "返回余额和按时间倒序排列的至多 30 条积分流水。",
+            "content": {"application/json": {"schema": {
+              "type": "object",
+              "required": ["balance", "items"],
+              "properties": {
+                "balance": {"type": "integer", "format": "int64"},
+                "nextBefore": {"type": "string", "nullable": true},
+                "items": {"type": "array", "items": {"type": "object", "properties": {
+                  "id": {"type": "string"},
+                  "kind": {"type": "string", "enum": ["CHECK_IN", "CHECK_IN_REMOVED", "ADMIN_GRANT"]},
+                  "delta": {"type": "integer", "format": "int64"},
+                  "reason": {"type": "string"},
+                  "createdAt": {"type": "string", "format": "date-time"}
+                }}}
+              }
+            }}}
+          },
+          "401": {"description": "需要有效 JWT"}
+        }
+      }
+    },
+    "/api/v2/sukilog/calendar": {
+      "get": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "查看月份每日的日记视频数量",
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimelineMarker"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要有效 JWT"
+          },
+          "403": {
+            "description": "需要当前空间成员权限"
+          }
+        }
+      }
+    },
+    "/api/v2/sukilog/days/{date}/slots/{slot}/me": {
+      "put": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "发布或替换自己的节点视频",
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimelineSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或拍摄节点无效"
+          },
+          "401": {
+            "description": "需要有效 JWT"
+          },
+          "403": {
+            "description": "需要当前空间成员权限"
+          },
+          "409": {
+            "description": "视频尚未确认或记录版本冲突"
+          }
+        }
+      }
+    },
+    "/api/v1/media/videos/{id}/thumbnail-url": {
+      "get": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "获取可查看视频的短期封面地址",
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要有效 JWT"
+          },
+          "403": {
+            "description": "需要当前空间成员权限"
+          }
+        }
+      }
+    },
+    "/api/v1/sukilog/days/{date}/me": {
+      "put": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "保存我当天的 SukiLog",
+        "description": "保存或更新自己的日期记录。视频应已上传完成，并属于当前账号和情侣空间。",
+        "operationId": "save",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "description": "情侣空间日历日期",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11-17"
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveEntryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "保存成功，返回自己的记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "未找到自己的视频",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "视频尚未上传完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/media/videos/{id}": {
+      "get": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "下载可访问的 SukiLog 视频",
+        "description": "可下载自己的已上传视频及对方已发布到同一情侣空间的视频。响应体是 MP4 文件。",
+        "operationId": "download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "上传回执或日记详情中的视频 UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MP4 附件",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "视频不存在或无权读取"
+          },
+          "502": {
+            "description": "OSS 请求失败"
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "上传自己的 SukiLog 视频",
+        "description": "以原始 MP4 二进制上传，最大 24 MiB。客户端生成小写 UUID，同一 UUID 重试时文件内容必须一致。",
+        "operationId": "upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "本次上传的小写 UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Video-Duration-Ms",
+            "in": "header",
+            "description": "可选的录像时长，单位毫秒",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "video/mp4": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "视频上传就绪，可将 ID 写入日记",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaReceiptResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "上传 UUID 已关联另一份内容",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaReceiptResponse"
+                }
+              }
+            }
+          },
+          "411": {
+            "description": "缺少 Content-Length",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaReceiptResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "超过文件大小限制",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaReceiptResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "媒体类型或文件头无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaReceiptResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "OSS 请求失败，可沿用原 UUID 重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaReceiptResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/media/videos/{id}/thumbnail": {
+      "put": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "上传 SukiLog 视频首帧缩略图",
+        "description": "上传与视频 UUID 对应的 JPEG 首帧缩略图，最大 128 KiB。",
+        "operationId": "uploadThumbnail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "已上传视频的小写 UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "缩略图已保存"
+          },
+          "409": {
+            "description": "视频尚未上传完成"
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/albums/{albumId}": {
+      "put": {
+        "tags": [
+          "恋爱相册"
+        ],
+        "summary": "修改相册名称",
+        "description": "修改当前情侣空间内的相册名称，JSON 请求体包含 name。",
+        "operationId": "rename",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlbumNameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/albums/{albumId}/photos/{photoId}": {
+      "get": {
+        "tags": [
+          "恋爱相册"
+        ],
+        "summary": "查看相册原图或缩略图",
+        "description": "只允许当前情侣空间成员读取。thumbnail=true 优先读取已保存的 JPEG 缩略图，缺失时由 OSS 即时缩放。false 读取完整 JPEG。",
+        "operationId": "read",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "thumbnail",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JPEG 照片",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "照片不存在或无访问权限"
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "恋爱相册"
+        ],
+        "summary": "上传一张相册照片",
+        "description": "photoId 为客户端生成的小写 UUID，captureDate 为 YYYY-MM-DD。使用同一 UUID 和 JPEG 内容重试，空间容量为 1000 张，单张最大 10 MB。",
+        "operationId": "upload_1",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "captureDate",
+            "in": "query",
+            "description": "拍摄日期",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-11-17"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "照片已可见"
+          },
+          "409": {
+            "description": "空间已满、上传 UUID 已被占用、同一照片正在上传或本次上传已过期"
+          },
+          "413": {
+            "description": "照片超过大小上限"
+          },
+          "502": {
+            "description": "OSS 暂不可用，可使用同一 UUID 重试"
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "恋爱相册"
+        ],
+        "summary": "删除共享相册照片",
+        "description": "当前空间成员可以删除照片。照片立即从相册隐藏，OSS 删除失败时自动重试。",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/couple/invites": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "生成四位情侣邀请码",
+        "description": "可提交自定义四位数字字符串（如 0042），省略 code 则随机生成。有效期 10 分钟，新码生成后替换旧码。",
+        "operationId": "createInvite",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "邀请码和有效时长",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "邀请码被占用或账号已绑定",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/couple/invites/accept": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "使用邀请码绑定情侣空间",
+        "description": "提交对方的四位邀请码。两位账号均未绑定时才可成功，成功后立即消耗邀请。",
+        "operationId": "acceptInvite",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "绑定成功，返回已更新的账号状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "邀请码无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "使用了自己的邀请码或账号已绑定",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "尝试次数过多",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "注册 App 账号",
+        "description": "填写账号和非空密码。昵称默认为账号，注册成功后可直接登录。",
+        "operationId": "register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "账号已创建"
+          },
+          "409": {
+            "description": "用户名已注册"
+          },
+          "429": {
+            "description": "注册尝试次数过多"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "无感刷新 App 令牌",
+        "description": "提交刷新令牌和一次操作生成的 UUID。60 秒内重试同一次请求时沿用原来的 requestId；成功后同时替换两种令牌。",
+        "operationId": "refresh",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "令牌已轮换",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "REFRESH_INVALID，会话已过期或已撤销",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REFRESH_ALREADY_ROTATED，另一刷新请求已完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "退出当前设备会话",
+        "description": "可提供访问令牌或在 JSON 中提交刷新令牌。退出可重复调用，成功返回 204。",
+        "operationId": "logout",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "当前会话已撤销"
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "App 账号登录",
+        "description": "验证账号和密码，返回令牌、到期时间及账号资料。",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "账号或密码错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "尝试次数过多",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/albums": {
+      "get": {
+        "tags": [
+          "恋爱相册"
+        ],
+        "summary": "查看共享相册",
+        "description": "返回当前情侣空间的相册列表、照片用量和总容量。",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "恋爱相册"
+        ],
+        "summary": "新建共享相册",
+        "description": "在当前情侣空间内创建相册，JSON 请求体包含 name。",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlbumNameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/admin/auth/refresh": {
+      "post": {
+        "tags": [
+          "后台认证"
+        ],
+        "summary": "刷新后台令牌",
+        "description": "提交刷新令牌和一次操作生成的 UUID。60 秒内重试同一次请求时沿用原来的 requestId；成功后同时替换两种令牌。",
+        "operationId": "refresh_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "令牌已轮换",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "REFRESH_INVALID，会话已过期或已撤销",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REFRESH_ALREADY_ROTATED，另一刷新请求已完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/auth/logout": {
+      "post": {
+        "tags": [
+          "后台认证"
+        ],
+        "summary": "退出当前设备会话",
+        "description": "可提供访问令牌或在 JSON 中提交刷新令牌。退出可重复调用，成功返回 204。",
+        "operationId": "logout_1",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "当前会话已撤销"
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/admin/auth/login": {
+      "post": {
+        "tags": [
+          "后台认证"
+        ],
+        "summary": "管理员登录",
+        "description": "验证账号和密码，返回访问令牌、刷新令牌及 UTC Unix 秒过期时间。",
+        "operationId": "login_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "账号或密码错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "尝试次数过多",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokensResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sukilog/days/{date}": {
+      "get": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "查询当天双方的 SukiLog",
+        "description": "返回当前情侣空间当天已发布的记录。双方记录均可用时，exportReady 为 true。",
+        "operationId": "day",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "description": "情侣空间日历日期",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11-17"
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "当天记录，尚未发布时列表为空",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sukilog/calendar": {
+      "get": {
+        "tags": [
+          "SukiLog 日记与视频"
+        ],
+        "summary": "查询 SukiLog 月历",
+        "description": "按月份返回已发布记录的日期、作者和心情，供月历标记使用。",
+        "operationId": "calendar",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "情侣空间月份（YYYY-MM）",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "月份的心情标记列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarEntryResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "Suki App 服务状态"
+        ],
+        "summary": "检查 App 服务是否在线",
+        "description": "无需登录。MySQL 可用时返回 200，不可用时返回 503。redis 字段为客户端兼容保留，固定为 false。",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "App 服务可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Java 已响应，但 MySQL 暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Suki App 登录与绑定"
+        ],
+        "summary": "查询自己的 App 账号",
+        "description": "返回当前账号及情侣空间 ID，未绑定时情侣空间 ID 为空。",
+        "operationId": "me",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "当前账号和绑定状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效，或账号已停用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/albums/{albumId}/photos": {
+      "get": {
+        "tags": [
+          "恋爱相册"
+        ],
+        "summary": "查看相册照片",
+        "description": "按拍摄日期、上传时间和照片 ID 倒序分页，每页最多 100 张。",
+        "operationId": "photos",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 60
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPageResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppAccessToken": []
+          }
+        ]
+      }
+    },
+    "/api/admin/auth/me": {
+      "get": {
+        "tags": [
+          "后台认证"
+        ],
+        "operationId": "me_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "TimelineSlot": {
+        "type": "object",
+        "required": [
+          "index",
+          "label",
+          "range",
+          "mode",
+          "startHour"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "24 小时节点使用 0–23，六个时间段使用 24–29。"
+          },
+          "label": {
+            "type": "string"
+          },
+          "range": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "HOURLY",
+              "PERIODS"
+            ]
+          },
+          "startHour": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TimelinePending": {
+        "type": "object",
+        "required": [
+          "mode",
+          "effectiveDate",
+          "effectiveAt"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "HOURLY",
+              "PERIODS"
+            ]
+          },
+          "effectiveDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TimelineSettings": {
+        "type": "object",
+        "required": [
+          "logDate",
+          "timeZone",
+          "mode",
+          "currentSlot",
+          "slots",
+          "serverTime",
+          "layoutVersion"
+        ],
+        "properties": {
+          "logDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "HOURLY",
+              "PERIODS"
+            ]
+          },
+          "currentSlot": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineSlot"
+            }
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pending": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TimelinePending"
+              }
+            ]
+          },
+          "layoutVersion": {
+            "type": "integer",
+            "format": "int32",
+            "example": 2
+          }
+        }
+      },
+      "TimelineSave": {
+        "type": "object",
+        "required": [
+          "capturedAt",
+          "mood",
+          "mediaId",
+          "revision"
+        ],
+        "properties": {
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mood": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "mediaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "首次提交传 0，覆盖传已确认的记录版本"
+          },
+          "layoutVersion": {
+            "type": "integer",
+            "format": "int32",
+            "example": 2,
+            "description": "新客户端提交 2。旧版草稿沿用原有归档规则提交。"
+          }
+        }
+      },
+      "TimelineEntry": {
+        "type": "object",
+        "required": [
+          "slot",
+          "userId",
+          "nickname",
+          "mood",
+          "note",
+          "mediaId",
+          "revision",
+          "capturedAt",
+          "videoReady",
+          "hasThumbnail",
+          "date"
+        ],
+        "properties": {
+          "slot": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "mood": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "mediaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "videoReady": {
+            "type": "boolean"
+          },
+          "hasThumbnail": {
+            "type": "boolean"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "TimelineDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "timeZone",
+          "mode",
+          "slots",
+          "entries",
+          "layoutVersion"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "HOURLY",
+              "PERIODS"
+            ]
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineSlot"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEntry"
+            }
+          },
+          "layoutVersion": {
+            "type": "integer",
+            "format": "int32",
+            "example": 2
+          }
+        }
+      },
+      "TimelineMarker": {
+        "type": "object",
+        "required": [
+          "date",
+          "total"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SaveEntryRequest": {
+        "type": "object",
+        "properties": {
+          "mood": {
+            "type": "string",
+            "description": "心情",
+            "example": "Happy",
+            "enum": [
+              "Love",
+              "Happy",
+              "Sad",
+              "Calm",
+              "Irritated",
+              "Tired",
+              "Angry",
+              "Excited"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "description": "心情文字，最多 500 字",
+            "example": "今天一起出去走走"
+          },
+          "mediaId": {
+            "type": "string",
+            "description": "自己已上传完成的视频 UUID"
+          }
+        },
+        "description": "保存当天 SukiLog 的请求"
+      },
+      "EntryResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "description": "记录作者的用户 ID",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "description": "记录日期",
+            "format": "date"
+          },
+          "mood": {
+            "type": "string",
+            "description": "心情",
+            "enum": [
+              "Love",
+              "Happy",
+              "Sad",
+              "Calm",
+              "Irritated",
+              "Tired",
+              "Angry",
+              "Excited"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "description": "心情文字"
+          },
+          "mediaId": {
+            "type": "string",
+            "description": "关联视频 UUID"
+          },
+          "durationMs": {
+            "type": "integer",
+            "description": "视频时长（毫秒）",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "最后更新时间（ISO-8601 UTC）",
+            "format": "date-time"
+          }
+        },
+        "description": "一条 SukiLog 记录"
+      },
+      "MediaReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "视频 UUID"
+          },
+          "size": {
+            "type": "integer",
+            "description": "文件字节数",
+            "format": "int64"
+          },
+          "durationMs": {
+            "type": "integer",
+            "description": "录像时长（毫秒），客户端未提供时为 null",
+            "format": "int32"
+          },
+          "contentType": {
+            "type": "string",
+            "description": "媒体类型，固定为 video/mp4"
+          }
+        },
+        "description": "视频上传回执"
+      },
+      "AlbumNameRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "相册名称，1 到 80 个字",
+            "example": "我们的旅行"
+          }
+        },
+        "description": "相册名称请求"
+      },
+      "InviteRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{4}$",
+            "type": "string",
+            "description": "四位数字邀请码，创建时可省略以随机生成",
+            "example": "0042"
+          }
+        },
+        "description": "情侣邀请码请求"
+      },
+      "InviteResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "四位数字邀请码",
+            "example": "0042"
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "description": "有效时长（秒）",
+            "format": "int32",
+            "example": 600
+          }
+        },
+        "description": "情侣邀请码"
+      },
+      "ProfileResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "description": "用户 ID",
+            "format": "int64"
+          },
+          "username": {
+            "type": "string",
+            "description": "登录账号"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "显示昵称"
+          },
+          "coupleId": {
+            "type": "integer",
+            "description": "情侣空间 ID，未绑定时为 null",
+            "format": "int64"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "情侣空间时区，未绑定时为 null",
+            "example": "Asia/Shanghai"
+          }
+        },
+        "description": "当前账号资料"
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "登录账号，3 到 32 位字母、数字、下划线、点或连字符",
+            "example": "suki_a"
+          },
+          "password": {
+            "type": "string",
+            "description": "登录密码",
+            "format": "password",
+            "writeOnly": true
+          }
+        },
+        "description": "注册请求"
+      },
+      "RefreshRequest": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "description": "登录或上次刷新返回的 refreshToken"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "本次刷新操作的 UUID，60 秒内重试请复用同一个值",
+            "format": "uuid"
+          }
+        },
+        "description": "刷新令牌请求"
+      },
+      "TokensResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "JWT 访问令牌"
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "刷新令牌"
+          },
+          "accessExpiresAt": {
+            "type": "integer",
+            "description": "访问令牌到期时间（UTC Unix 秒）",
+            "format": "int64"
+          },
+          "refreshExpiresAt": {
+            "type": "integer",
+            "description": "刷新令牌到期时间（UTC Unix 秒）",
+            "format": "int64"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileResponse"
+          }
+        },
+        "description": "访问令牌与刷新令牌"
+      },
+      "LogoutRequest": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "description": "需要吊销的 refreshToken"
+          }
+        },
+        "description": "退出登录请求"
+      },
+      "LoginRequest": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "登录账号",
+            "example": "suki_a"
+          },
+          "password": {
+            "type": "string",
+            "description": "登录密码",
+            "format": "password",
+            "writeOnly": true
+          }
+        },
+        "description": "登录请求"
+      },
+      "AlbumResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "相册 UUID"
+          },
+          "name": {
+            "type": "string",
+            "description": "相册名称"
+          },
+          "photoCount": {
+            "type": "integer",
+            "description": "可见照片数量",
+            "format": "int64"
+          },
+          "coverId": {
+            "type": "string",
+            "description": "封面照片 UUID，空相册为 null"
+          }
+        },
+        "description": "相册摘要"
+      },
+      "DayResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "日期",
+            "format": "date"
+          },
+          "exportReady": {
+            "type": "boolean",
+            "description": "双方记录是否都已发布"
+          },
+          "entries": {
+            "type": "array",
+            "description": "当天已发布的记录",
+            "items": {
+              "$ref": "#/components/schemas/EntryResponse"
+            }
+          }
+        },
+        "description": "某一天双方的 SukiLog"
+      },
+      "CalendarEntryResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "日期",
+            "format": "date"
+          },
+          "userId": {
+            "type": "integer",
+            "description": "作者用户 ID",
+            "format": "int64"
+          },
+          "mood": {
+            "type": "string",
+            "description": "心情",
+            "enum": [
+              "Love",
+              "Happy",
+              "Sad",
+              "Calm",
+              "Irritated",
+              "Tired",
+              "Angry",
+              "Excited"
+            ]
+          }
+        },
+        "description": "月历上的心情标记"
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "description": "服务标识，固定为 suki-app",
+            "example": "suki-app"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "服务是否可用"
+          },
+          "database": {
+            "type": "boolean",
+            "description": "MySQL 是否可用"
+          },
+          "redis": {
+            "type": "boolean",
+            "description": "兼容字段，新后端不使用 Redis，固定为 false"
+          }
+        },
+        "description": "服务健康状态"
+      },
+      "AlbumListResponse": {
+        "type": "object",
+        "properties": {
+          "albums": {
+            "type": "array",
+            "description": "相册列表",
+            "items": {
+              "$ref": "#/components/schemas/AlbumResponse"
+            }
+          },
+          "used": {
+            "type": "integer",
+            "description": "已使用照片数量",
+            "format": "int64"
+          },
+          "capacity": {
+            "type": "integer",
+            "description": "照片容量上限",
+            "format": "int32"
+          }
+        },
+        "description": "共享相册列表与容量"
+      },
+      "PhotoPageResponse": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "description": "当前页照片",
+            "items": {
+              "$ref": "#/components/schemas/PhotoResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "照片总数",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "description": "当前页码",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "description": "每页数量",
+            "format": "int32"
+          }
+        },
+        "description": "相册照片分页"
+      },
+      "PhotoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "照片 UUID"
+          },
+          "albumId": {
+            "type": "string",
+            "description": "所属相册 UUID"
+          },
+          "albumName": {
+            "type": "string",
+            "description": "相册名称"
+          },
+          "coupleId": {
+            "type": "integer",
+            "description": "情侣空间 ID",
+            "format": "int64"
+          },
+          "uploaderId": {
+            "type": "integer",
+            "description": "上传者用户 ID",
+            "format": "int64"
+          },
+          "uploaderName": {
+            "type": "string",
+            "description": "上传者昵称"
+          },
+          "uploaderUsername": {
+            "type": "string",
+            "description": "上传者账号，普通接口省略"
+          },
+          "captureDate": {
+            "type": "string",
+            "description": "拍摄日期",
+            "format": "date"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "description": "上传时间（ISO-8601 UTC）",
+            "format": "date-time"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "description": "文件字节数",
+            "format": "int32"
+          }
+        },
+        "description": "相册照片信息"
+      }
+    },
+    "securitySchemes": {
+      "AppAccessToken": {
+        "type": "http",
+        "description": "登录接口返回的 accessToken",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

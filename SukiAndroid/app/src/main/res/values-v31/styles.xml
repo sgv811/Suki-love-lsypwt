@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Suki" parent="Theme.Suki.Base">
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowSplashScreenBackground">#FAF8F5</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

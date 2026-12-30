@@ -2,6 +2,7 @@ package com.suki.diary
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -12,17 +13,19 @@ import java.io.File
 
 sealed interface GalleryWrite {
     data class Clip(val file: File, val temporary: Boolean = false) : GalleryWrite
+    data class Photo(val bitmap: Bitmap) : GalleryWrite
 }
 
 suspend fun writeToGallery(context: Context, request: GalleryWrite): Uri? = withContext(Dispatchers.IO) {
-    val clip = request as? GalleryWrite.Clip ?: return@withContext null
-    val displayName = "SukiLog-${System.currentTimeMillis()}.mp4"
-    val directory = Environment.DIRECTORY_MOVIES
-    val volume = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    val timestamp = System.currentTimeMillis()
+    val displayName = if (request is GalleryWrite.Photo) "Suki-Avatar-$timestamp.png" else "SukiLog-$timestamp.mp4"
+    val directory = if (request is GalleryWrite.Photo) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES
+    val volume = if (request is GalleryWrite.Photo) MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
     @Suppress("DEPRECATION")
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-        put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+        put(MediaStore.MediaColumns.MIME_TYPE, if (request is GalleryWrite.Photo) "image/png" else "video/mp4")
         if (Build.VERSION.SDK_INT >= 29) {
             put(MediaStore.MediaColumns.RELATIVE_PATH, "$directory/SukiLog")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -37,7 +40,10 @@ suspend fun writeToGallery(context: Context, request: GalleryWrite): Uri? = with
         try {
             val output = resolver.openOutputStream(uri) ?: error("MediaStore did not return a stream")
             val written = output.use { destination ->
-                clip.file.inputStream().use { it.copyTo(destination) > 0L }
+                when (request) {
+                    is GalleryWrite.Clip -> request.file.inputStream().use { it.copyTo(destination) > 0L }
+                    is GalleryWrite.Photo -> request.bitmap.compress(Bitmap.CompressFormat.PNG, 100, destination)
+                }
             }
             if (!written) error("Empty media")
             if (Build.VERSION.SDK_INT >= 29) {

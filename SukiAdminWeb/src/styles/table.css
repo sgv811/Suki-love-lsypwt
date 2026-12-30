@@ -1,0 +1,269 @@
+.toolbar {
+  min-height:64px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:9px;
+  flex-wrap:wrap;
+  padding:12px 18px;
+}
+
+.filters {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+
+.table-scroll {
+  overflow:auto;
+  flex:1;
+  min-height:0;
+  scrollbar-gutter:stable;
+  overscroll-behavior:contain;
+  border-top:1px solid var(--line);
+}
+
+table {
+  width:100%;
+  border-collapse:separate;
+  border-spacing:0;
+  white-space:nowrap;
+  text-align:left;
+}
+
+thead {
+  position:sticky;
+  top:0;
+  z-index:1;
+  background:var(--tint);
+  color:#426377;
+  font-size:12px;
+}
+
+th,td {
+  padding:0 15px;
+  border-bottom:1px solid var(--line);
+}
+
+th:not(:last-child),td:not(:last-child) { border-inline-end:1px solid var(--line); }
+
+th:first-child,td:first-child {
+  padding-left:18px;
+}
+
+th:last-child,td:last-child {
+  padding-right:18px;
+  text-align:right;
+}
+
+th {
+  height:41px;
+  font-weight:700;
+}
+
+td {
+  height:46px;
+  font-size:13px;
+  line-height:1.5;
+}
+
+tbody tr:hover {
+  background:#ffffffa9;
+}
+
+tbody tr { transition:background-color 130ms var(--ease); }
+
+.num {
+  font-variant-numeric:tabular-nums;
+  color:var(--muted);
+}
+
+.primary-cell {
+  font-weight:700;
+}
+
+.account {
+  display:flex;
+  align-items:center;
+  gap:9px;
+}
+
+.account .avatar {
+  width:24px;
+  height:24px;
+}
+
+.status {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  line-height:22px;
+  padding:0 8px;
+  border-radius:5px;
+  background:#e8f0f7;
+  color:#435e74;
+  font-size:11px;
+  font-weight:600;
+}
+
+.status::before {
+  content:"";
+  width:5px;
+  height:5px;
+  border-radius:50%;
+  background:currentColor;
+}
+
+.status.good {
+  background:#dff4ed;
+  color:#08766a;
+}
+
+.status.attention {
+  background:#fff2db;
+  color:#7d5317;
+}
+
+.role {
+  font-size:12px;
+  color:var(--muted);
+}
+
+.role.admin {
+  background:var(--selected);
+  color:#086c79;
+  padding:2px 7px;
+  border-radius:4px;
+}
+
+.detail-button {
+  min-height:28px;
+  border-color:transparent;
+  padding:0 5px;
+  color:var(--muted);
+  font-size:12px;
+  background:transparent;
+}
+
+.detail-button:hover {
+  color:var(--accent);
+  background:var(--selected);
+}
+
+.empty {
+  text-align:center!important;
+  color:var(--muted);
+  height:136px;
+}
+
+.pagination {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:9px 16px;
+  flex-wrap:wrap;
+  padding:11px 18px;
+  font-size:12px;
+  color:var(--muted);
+  min-height:57px;
+}
+
+.paging {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:4px;
+}
+
+.page-jump { display:flex; align-items:center; gap:4px; margin-left:4px; }
+.page-jump input { width:51px; min-height:30px; padding:3px 5px; border:1px solid var(--line); border-radius:6px; }
+.page-jump input:focus-visible { outline:2px solid var(--accent); }
+.page-range { white-space:nowrap; }
+@media(prefers-reduced-motion:reduce) { tbody tr { transition:none; } }
+
+.pagination .dropdown {
+  margin-right:6px;
+}
+
+.pagination .select-trigger {
+  min-height:31px;
+}
+
+.icon-button,.page-button {
+  justify-content:center;
+  width:30px;
+  min-height:30px;
+  padding:0;
+  border-radius:6px;
+}
+
+.icon-button:hover:not(:disabled),.page-button:hover:not(:disabled) {
+  background:var(--tint);
+  color:var(--accent);
+}
+
+.icon-button:disabled {
+  opacity:.35;
+}
+
+.page-button {
+  border:1px solid transparent;
+  color:var(--muted);
+  background:transparent;
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+
+.page-button[aria-current=page] {
+  background:var(--selected);
+  color:var(--accent);
+  font-weight:700;
+}
+
+.ellipsis {
+  padding:0 3px;
+}
+
+.panel {
+  display:flex;
+  flex-direction:column;
+  flex:1;
+  min-height:0;
+}
+
+.toolbar,.pagination {
+  flex:none;
+}
+
+.toolbar {
+  position:relative;
+  z-index:2;
+}
+
+.pagination {
+  position:relative;
+  z-index:2;
+  border-top:1px solid var(--line);
+  background:#f3faff9c;
+}
+
+@media(max-width:700px) {
+  .toolbar,.pagination {
+    padding-inline:12px;
+  }
+  .toolbar .field {
+    flex:1;
+  }
+}
+
+@media(max-height:660px) {
+  .toolbar {
+    min-height:48px;
+    padding-block:6px;
+  }
+  .pagination {
+    min-height:46px;
+    padding-block:6px;
+  }
+}

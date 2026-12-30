@@ -1,7 +1,0 @@
-23:51:33.883 [main] INFO  c.r.RuoYiApplication - [logStarting,42] - Starting RuoYiApplication using Java 17.0.12 with PID 6160 (C:\Users\KFC\Desktop\suki\Suki\RuoYi-master\RuoYi-master\ruoyi-admin\target\classes started by KFC in C:\Users\KFC\Desktop\suki\Suki\RuoYi-master)
-23:51:33.886 [main] INFO  c.r.RuoYiApplication - [logStartupProfileInfo,646] - The following 1 profile is active: "druid"
-23:51:34.245 [background-preinit] INFO  o.h.v.i.util.Version - [<clinit>,18] - HV000001: Hibernate Validator 9.1.5.Final
-23:51:36.065 [main] INFO  o.e.j.ConfigurationMerger - [mergeConfigurations,96] - Configuration of cache sys-authCache will be supplemented by template authCache
-23:51:36.182 [main] INFO  o.e.c.EhcacheManager - [createCache,283] - Cache 'sys-authCache' created in EhcacheManager.
-23:51:36.725 [main] INFO  c.a.d.p.DruidDataSource - [init,865] - {dataSource-1} inited
-23:51:36.750 [Druid-ConnectionPool-Create-1876700598] INFO  c.a.d.p.DruidAbstractDataSource - [setFailContinuous,1908] - {dataSource-1} failContinuous is true

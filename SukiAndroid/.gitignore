@@ -1,6 +1,14 @@
 .gradle/
-.idea/
 .kotlin/
+.cxx/
+.externalNativeBuild/
+build/
+
+# Local SDK and release signing
 local.properties
-**/build/
-*.iml
+keystore.properties
+signing.properties
+*.jks
+*.keystore
+*.apk
+*.aab

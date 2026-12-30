@@ -1,10 +1,27 @@
 package com.suki.diary
 
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.zIndex
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import android.view.Gravity
+import android.view.WindowManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +33,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -28,12 +47,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -45,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -61,26 +79,47 @@ val HouseFloor = Color(0xFFF1EADC)
 val ColorWhite = Color.White
 private val WarmLine = Color(0xFF8B6650)
 private val CreamCard = Color(0xFFFFFCF5)
+internal val PromptSurface = Color(0xFFFFF1E6)
+internal val PromptOutline = Color(0xFFECC5AA)
+internal val PromptAction = Color(0xFFFFA467)
+internal val PromptFieldFill = Color(0xFFFFF8F2)
+internal val PromptFieldOutline = Color(0xFFD2C3BA)
+internal val LocalPeachControls = staticCompositionLocalOf { false }
+
+internal fun Modifier.promptSurface(shape: RoundedCornerShape) = shadow(10.dp, shape)
+    .clip(shape).background(Brush.verticalGradient(listOf(Color(0xFFFFF5ED), PromptSurface)))
+    .border(1.dp, PromptOutline, shape)
+
+internal fun pageTransition(direction: Int, distance: Int) =
+    (fadeIn(tween(120), initialAlpha = .88f) +
+        slideInHorizontally(tween(155, easing = FastOutSlowInEasing)) { direction * minOf(distance, it / 8) })
+        .togetherWith(ExitTransition.None)
+
+internal fun stackPageTransition(direction: Int) =
+    slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { direction * it }
+        .togetherWith(slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { -direction * it })
 
 @Composable
 fun SukiTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = lightColorScheme(primary = Gold, onPrimary = Ink, surface = Paper, onSurface = Ink),
-        content = content,
-    )
+    ) {
+        if (LocalInspectionMode.current) SukiPreviewOwners(content) else content()
+    }
 }
 
 @Composable
-fun Modifier.press(onClick: () -> Unit, enabled: Boolean = true): Modifier {
+fun Modifier.press(onClick: () -> Unit, enabled: Boolean = true, showIndication: Boolean = true): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale = animateFloatAsState(
-        if (pressed && enabled) .94f else 1f,
-        spring(dampingRatio = .59f, stiffness = 560f),
+        if (pressed && enabled) .97f else 1f,
+        spring(dampingRatio = .82f, stiffness = 820f),
         label = "button press",
     )
-    return graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-        .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+    return clickable(source, indication = if (showIndication) LocalIndication.current else null,
+        enabled = enabled, role = Role.Button, onClick = onClick)
+        .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }
 
 fun Modifier.paperTexture(grid: Boolean = false) = drawWithCache {
@@ -124,44 +163,8 @@ fun Mood.stickerId(): Int = when (this) {
 }
 
 @Composable
-fun Mascot(modifier: Modifier = Modifier, sleepy: Boolean = false) {
-    Canvas(modifier.aspectRatio(1f)) {
-        scale(size.width / 100f, size.height / 100f, pivot = Offset.Zero) {
-            val black = Color(0xFF383535)
-            val blue = Color(0xFFCEEAF4)
-            fun piece(path: Path, fill: Color) {
-                drawPath(path, fill)
-                drawPath(path, black, style = Stroke(2.3f, cap = StrokeCap.Round))
-            }
-            val cushion = Path().apply {
-                moveTo(13f, 85f); cubicTo(20f, 77f, 72f, 77f, 87f, 87f)
-                cubicTo(87f, 94f, 30f, 97f, 12f, 90f); close()
-            }
-            piece(cushion, blue)
-            val body = Path().apply {
-                moveTo(20f, 79f); cubicTo(3f, 56f, 23f, 15f, 49f, 12f)
-                cubicTo(74f, 8f, 92f, 55f, 82f, 78f)
-                cubicTo(75f, 90f, 30f, 91f, 20f, 79f); close()
-            }
-            piece(body, Color(0xFFFFFEFC))
-            if (sleepy) {
-                val cap = Path().apply {
-                    moveTo(46f, 13f); cubicTo(53f, 0f, 72f, 4f, 82f, 13f)
-                    quadraticBezierTo(91f, 25f, 93f, 40f)
-                    quadraticBezierTo(89f, 44f, 85f, 42f)
-                    quadraticBezierTo(72f, 23f, 46f, 13f); close()
-                }
-                piece(cap, blue)
-                drawCircle(ColorWhite, 4.3f, Offset(91f, 39f))
-                drawCircle(black, 4.3f, Offset(91f, 39f), style = Stroke(1.6f))
-            }
-            drawOval(black, Offset(35f, 49f), androidx.compose.ui.geometry.Size(3.5f, 4.5f))
-            drawOval(black, Offset(58f, 49f), androidx.compose.ui.geometry.Size(3.5f, 4.5f))
-            drawOval(black, Offset(45f, 57f), androidx.compose.ui.geometry.Size(7f, 5f), style = Stroke(1.6f))
-            drawOval(Color(0xFFFFC9BB), Offset(27f, 55f), androidx.compose.ui.geometry.Size(6f, 4f))
-            drawOval(Color(0xFFFFC9BB), Offset(63f, 55f), androidx.compose.ui.geometry.Size(6f, 4f))
-        }
-    }
+internal fun SukiAppIcon(modifier: Modifier = Modifier) {
+    Sticker(R.drawable.ic_suki_artwork, modifier.clip(RoundedCornerShape(22)))
 }
 
 @Composable
@@ -177,15 +180,76 @@ fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 
 @Composable
 fun Primary(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, quiet: Boolean = false) {
+    if (LocalPeachControls.current) {
+        PeachButton(label, onClick, modifier, enabled, quiet)
+        return
+    }
     val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 24.dp)
-    val fill = if (!enabled) Color(0xFFECE6DF) else if (quiet) Color(0xFFFFF5E5) else Gold
+    val fill by animateColorAsState(if (!enabled) Color(0xFFECE6DF) else if (quiet) CreamCard else Gold,
+        tween(140), label = "button fill")
     Box(
-        modifier.heightIn(min = 48.dp).press(onClick, enabled).shadow(if (!enabled || quiet) 0.dp else 2.dp, shape)
-            .clip(shape).background(fill).paperTexture().border(1.3.dp, if (enabled) WarmLine else Color(0xFFD9CEC3), shape)
+        modifier.heightIn(min = 48.dp).shadow(if (!enabled || quiet) 0.dp else 2.dp, shape)
+            .clip(shape).press(onClick, enabled).background(fill).paperTexture().border(1.dp, if (enabled) WarmLine else Color(0xFFD9CEC3), shape)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = if (enabled) Ink else Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun PeachButton(label: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean, quiet: Boolean) {
+    val fill by animateColorAsState(
+        when {
+            !enabled -> Color(0xFFF0E1D8)
+            quiet -> PromptFieldFill.copy(alpha = .58f)
+            else -> PromptAction
+        }, tween(140), label = "peach action fill",
+    )
+    val outline = if (quiet) Modifier.border(1.25.dp, PromptOutline, CircleShape) else Modifier
+    Box(
+        modifier.heightIn(min = 48.dp).clip(CircleShape).press(onClick, enabled)
+            .background(fill).then(outline).padding(horizontal = 12.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = when {
+            !enabled -> Muted
+            quiet -> Color(0xFF594333)
+            else -> ColorWhite
+        }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun SukiDialogWindow(
+    dismiss: () -> Unit, fixedWithKeyboard: Boolean = false, fullWidth: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    if (LocalInspectionMode.current) {
+        Box(Modifier.fillMaxSize().zIndex(1f), contentAlignment = Alignment.Center) {
+            if (fullWidth) content()
+            else Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(12.dp)) { content() }
+        }
+        return
+    }
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = !fullWidth)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(window, fixedWithKeyboard) {
+            window?.setGravity(Gravity.CENTER)
+            window?.setDimAmount(.60f)
+            window?.setWindowAnimations(android.R.style.Animation_Dialog)
+            if (fixedWithKeyboard) window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+            onDispose { }
+        }
+        if (fixedWithKeyboard && window != null) SideEffect {
+            // Older Compose dialog updates can restore the theme's keyboard mode after composition.
+            window.decorView.post {
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+            }
+        }
+        if (fullWidth) content()
+        else Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) { content() }
     }
 }
 
@@ -198,71 +262,130 @@ fun SukiDialog(
     cancelLabel: String? = null,
     cancel: () -> Unit = dismiss,
     enabled: Boolean = true,
+    cancelEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 26.dp), contentAlignment = Alignment.Center) {
-            SukiDialogCard(title, dismiss, Modifier.widthIn(max = 360.dp).fillMaxWidth()) {
-                content()
-                if (button != null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        if (cancelLabel != null) Primary(cancelLabel, cancel, Modifier.weight(1f), quiet = true)
-                        Primary(button, confirm, Modifier.weight(1f), enabled)
-                    }
-                }
-            }
-        }
+    SukiDialogWindow(dismiss) {
+        SukiDialogBody(title, dismiss, button, confirm, cancelLabel, cancel, enabled, cancelEnabled, content = content)
     }
 }
 
 @Composable
-private fun SukiDialogCard(
+internal fun SukiDialogBody(
+    title: String,
+    dismiss: () -> Unit,
+    button: String? = null,
+    confirm: () -> Unit = dismiss,
+    cancelLabel: String? = null,
+    cancel: () -> Unit = dismiss,
+    enabled: Boolean = true,
+    cancelEnabled: Boolean = true,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    drawSurface: Boolean = true,
+    headerModifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
+    actionsModifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    SukiDialogCard(title, dismiss, modifier, drawSurface = drawSurface, headerModifier = headerModifier,
+        contentModifier = contentModifier, content = content,
+        actions = if (button == null) null else ({
+            Row(actionsModifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (cancelLabel != null) Primary(cancelLabel, cancel, Modifier.weight(1f), enabled = cancelEnabled, quiet = true)
+                Primary(button, confirm, Modifier.weight(1f), enabled)
+            }
+        }))
+}
+
+@Composable
+internal fun SukiDialogCard(
     title: String,
     dismiss: () -> Unit,
     modifier: Modifier,
+    closeLabel: String = "关闭",
+    drawSurface: Boolean = true,
+    headerModifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
+    actions: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { withFrameNanos { }; visible = true }
-    val motion = animateFloatAsState(if (visible) 1f else 0f, spring(.68f, 540f), label = "paper dialog")
-    val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 21.dp, bottomStart = 22.dp, bottomEnd = 26.dp)
-    Column(
-        modifier.graphicsLayer {
-            val progress = motion.value
-            scaleX = .91f + .09f * progress
-            scaleY = scaleX
-            alpha = (.05f + progress).coerceIn(0f, 1f)
-        }.shadow(6.dp, shape).clip(shape).background(CreamCard).paperTexture()
-            .border(1.6.dp, WarmLine, shape).verticalScroll(rememberScrollState()).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Mascot(Modifier.size(37.dp))
-            Text(title, Modifier.weight(1f), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).press(dismiss).semantics { contentDescription = "关闭" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(29.dp).clip(CircleShape).background(PaleGold).border(1.dp, WarmLine, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("×", color = Ink, fontSize = 18.sp)
-                }
+    CompositionLocalProvider(LocalPeachControls provides true) {
+        val surface = if (drawSurface) modifier.promptSurface(RoundedCornerShape(27.dp)) else modifier
+        Column(
+            surface.padding(horizontal = 18.dp, vertical = 17.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(headerModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                SukiAppIcon(Modifier.size(42.dp))
+                Text(title, Modifier.weight(1f), color = LogInk, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
+                SukiDialogClose(dismiss, closeLabel)
             }
+            Column(
+                contentModifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content,
+            )
+            if (actions != null) Column(Modifier.fillMaxWidth(), content = actions)
         }
-        content()
     }
 }
 
 @Composable
-fun SukiNotice(message: String) {
+internal fun SukiDialogClose(dismiss: () -> Unit, label: String = "关闭") {
+    Box(
+        Modifier.size(44.dp).clickable(interactionSource = null, indication = null, role = Role.Button, onClick = dismiss)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(35.dp).background(Color(0xFFFFEAD8), CircleShape).border(1.dp, PromptOutline, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(10.dp)) {
+                drawLine(Ink, Offset.Zero, Offset(size.width, size.height), 1.5.dp.toPx(), StrokeCap.Round)
+                drawLine(Ink, Offset(size.width, 0f), Offset(0f, size.height), 1.5.dp.toPx(), StrokeCap.Round)
+            }
+        }
+    }
+}
+
+@Composable
+fun SukiNotice(message: String, success: Boolean = false) {
     Row(
-        Modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(24.dp)).background(CreamCard)
-            .border(1.25.dp, WarmLine, RoundedCornerShape(24.dp)).paperTexture().padding(horizontal = 12.dp, vertical = 6.dp)
+        Modifier.widthIn(max = 340.dp).promptSurface(RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Mascot(Modifier.size(29.dp))
+        if (success) {
+            val reveal = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { reveal.animateTo(1f, tween(240)) }
+            Canvas(Modifier.size(30.dp)) {
+                val t = reveal.value
+                val green = Color(0xFF366950)
+                drawCircle(Color(0xFFDBEDDF), radius = size.minDimension * (.36f + .14f * t))
+                val start = Offset(size.width * .25f, size.height * .51f)
+                val bend = Offset(size.width * .43f, size.height * .68f)
+                val end = Offset(size.width * .75f, size.height * .34f)
+                drawLine(green, start, androidx.compose.ui.geometry.lerp(start, bend, (t * 3).coerceAtMost(1f)), 2.dp.toPx(), StrokeCap.Round)
+                if (t > .33f) drawLine(green, bend, androidx.compose.ui.geometry.lerp(bend, end, ((t - .33f) / .67f).coerceIn(0f, 1f)), 2.dp.toPx(), StrokeCap.Round)
+            }
+        } else SukiAppIcon(Modifier.size(29.dp))
         Text(message, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+internal fun TransferProgress(label: String, percent: Int?) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+        .clip(shape).background(PromptSurface).border(1.dp, PromptOutline, shape).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            if (percent != null) Text("$percent%", color = LogOrange, fontSize = 13.sp)
+        }
+        if (percent != null) LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth(),
+            color = PromptAction, trackColor = LogPeach)
+        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = PromptAction, trackColor = LogPeach)
     }
 }
 
@@ -270,20 +393,34 @@ fun SukiNotice(message: String) {
 fun SukiField(
     value: String, change: (String) -> Unit, hint: String, modifier: Modifier = Modifier,
     singleLine: Boolean = true, visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    enabled: Boolean = true,
+    isError: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val peach = LocalPeachControls.current
+    val shape = RoundedCornerShape(if (peach) 12.dp else 16.dp)
+    val fieldHeight = if (peach) 52.dp else 44.dp
+    val outline = when {
+        isError -> MaterialTheme.colorScheme.error
+        peach -> PromptFieldOutline
+        else -> Color(0xFFDDBA94)
+    }
     BasicTextField(
-        value, change, modifier.fillMaxWidth().heightIn(min = 44.dp),
+        value, change, modifier.fillMaxWidth().heightIn(min = fieldHeight), enabled = enabled,
         singleLine = singleLine, maxLines = if (singleLine) 1 else 3,
         visualTransformation = visualTransformation,
-        textStyle = TextStyle(color = Ink, fontSize = 14.sp), cursorBrush = SolidColor(WarmLine),
+        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+        textStyle = TextStyle(color = Ink, fontSize = if (peach) 16.sp else 14.sp),
+        cursorBrush = SolidColor(if (peach) LogOrange else WarmLine),
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).clip(shape).background(Color(0xFFFFF7E8))
-                    .border(1.dp, Color(0xFFDDBA94), shape).padding(horizontal = 13.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = fieldHeight).clip(shape)
+                    .background(if (peach) PromptFieldFill else Color(0xFFFFF7E8))
+                    .border(1.dp, outline, shape).padding(horizontal = 13.dp, vertical = 10.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (value.isEmpty()) Text(hint, color = Muted, fontSize = 13.sp)
+                if (value.isEmpty()) Text(hint, color = Muted, fontSize = if (peach) 15.sp else 13.sp)
                 inner()
             }
         },
@@ -291,19 +428,17 @@ fun SukiField(
 }
 
 @Composable
-fun SukiSwitch(checked: Boolean, update: (Boolean) -> Unit) {
-    val position by animateDpAsState(if (checked) 25.dp else 3.dp, spring(.65f, 460f), label = "paper switch")
-    val fill by animateColorAsState(if (checked) Gold else HouseFloor, label = "paper switch fill")
+fun SukiSwitch(checked: Boolean, modifier: Modifier = Modifier, update: (Boolean) -> Unit) {
+    val position by animateDpAsState(if (checked) 27.dp else 3.dp, spring(.65f, 460f), label = "switch thumb")
+    val fill by animateColorAsState(if (checked) Color(0xFFFF9852) else Color(0xFFDDDDE2), label = "switch track")
     val interaction = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(54.dp, 48.dp).toggleable(checked, interactionSource = interaction, indication = null, role = Role.Switch, onValueChange = update),
+        modifier.size(56.dp, 48.dp).toggleable(checked, interactionSource = interaction, indication = null, role = Role.Switch, onValueChange = update),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(50.dp, 26.dp).clip(CircleShape).background(fill).border(1.dp, WarmLine, CircleShape)) {
-            Box(Modifier.align(Alignment.CenterStart).offset(x = position).size(22.dp).clip(CircleShape)
-                .background(CreamCard).border(1.25.dp, WarmLine, CircleShape), contentAlignment = Alignment.Center) {
-                if (checked) Text("✓", color = WarmLine, fontSize = 11.sp)
-            }
+        Box(Modifier.size(56.dp, 32.dp).clip(CircleShape).background(fill)) {
+            Box(Modifier.align(Alignment.CenterStart).offset(x = position).size(26.dp)
+                .shadow(2.dp, CircleShape).background(ColorWhite, CircleShape))
         }
     }
 }

@@ -1,146 +1,88 @@
 package com.suki.diary
 
-import androidx.compose.foundation.Canvas
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 
 @Composable
-fun HomeScreen(
-    showCamera: Boolean, onLog: () -> Unit, onCamera: () -> Unit,
-    onSpace: () -> Unit, onChat: () -> Unit, onSettings: () -> Unit,
-    mediaConnection: MediaConnection = MediaConnection(),
-    bindingRequired: Boolean = false,
-    serviceOnline: Boolean = false,
+internal fun HomeScreen(
+    onSettings: () -> Unit,
+    background: BackgroundTransition = rememberBackgroundTransition(null, null, true),
+    backgroundLoading: Boolean = false,
+    visible: Boolean = true,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Paper)) {
-        val seam = maxHeight * .566f
-        Canvas(Modifier.fillMaxSize()) {
-            val floor = seam.toPx()
-            val room = Path().apply {
-                moveTo(0f, size.height * .185f)
-                lineTo(size.width * .298f, size.height * .148f)
-                lineTo(size.width, size.height * .238f)
-                lineTo(size.width, floor); lineTo(0f, floor); close()
+    Box(Modifier.fillMaxSize().clipToBounds().background(Paper)) {
+        if (!backgroundLoading) {
+            WipingBackground(background, visible) {
+                Image(
+                    painterResource(R.drawable.suki_home_memories), contentDescription = null,
+                    modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop,
+                )
             }
-            drawRect(HouseFloor, topLeft = Offset(0f, floor), size = androidx.compose.ui.geometry.Size(size.width, size.height - floor))
-            drawPath(room, HouseWall)
-            drawPath(room, Ink, style = Stroke(1.6.dp.toPx()))
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Spacer(Modifier.fillMaxWidth().height(96.dp)
+            .background(Brush.verticalGradient(listOf(Paper.copy(alpha = .7f), Color.Transparent))))
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 16.dp)
+                .size(44.dp).press(onSettings).logPanel(15.dp, 5.dp),
+            contentAlignment = Alignment.Center,
         ) {
-                Row(Modifier.weight(1f).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ServiceStatusBadge(serviceOnline, mediaConnection.baseUrl.isNotBlank())
-                }
-                Column(
-                    Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).press(onSettings)
-                        .semantics { contentDescription = "打开设置" },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Sticker(R.drawable.sk_settings, Modifier.size(25.dp), "设置")
-                }
-                Column(
-                    Modifier.clip(RoundedCornerShape(16.dp)).press(onSpace)
-                        .semantics { contentDescription = if (bindingRequired) "绑定情侣" else "打开情侣空间" },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy((-2).dp)) {
-                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                            Avatar("我", Color(0xFFFFD796))
-                        }
-                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                            Avatar("Ta", Color(0xFFFFC0CC))
-                        }
-                    }
-                    if (bindingRequired) Text("去绑定", color = Ink, fontSize = 11.sp)
-                }
+            LogIcon(R.drawable.log_settings, LogControlInk, Modifier.size(25.dp), label = "打开设置")
         }
-        if (showCamera) {
-            Box(
-                Modifier.align(Alignment.TopEnd).offset(y = seam - 48.dp).padding(end = 8.dp)
-                    .size(45.dp).clip(CircleShape).background(ColorWhite.copy(alpha = .65f)).press(onCamera),
-                contentAlignment = Alignment.Center,
-            ) { Sticker(R.drawable.sk_camera, Modifier.size(29.dp), "快速拍摄") }
-        }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(88.dp)) {
-            Canvas(Modifier.matchParentSize()) {
-                val panel = Path().apply {
-                    moveTo(0f, size.height * .45f)
-                    cubicTo(size.width * .25f, -size.height * .16f, size.width * .75f, -size.height * .16f, size.width, size.height * .45f)
-                    lineTo(size.width, size.height); lineTo(0f, size.height); close()
-                }
-                drawPath(panel, ColorWhite)
-            }
-            Row(
-                Modifier.fillMaxSize().padding(horizontal = 15.dp, vertical = 3.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HomeAction(R.drawable.sk_heart, "情侣空间", onSpace)
-                HomeAction(R.drawable.sk_camera, "SukiLog", onLog)
-                HomeAction(R.drawable.sk_chat, "日历", onChat)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ServiceStatusBadge(online: Boolean, configured: Boolean) {
-    val color = if (online) Color(0xFF287347) else Color(0xFFAA3D32)
-    val background = if (online) Color(0xFFEAF4E8) else Color(0xFFFBEAE6)
-    val label = if (online) "在线" else if (configured) "不可用" else "未连接"
-    Row(
-        Modifier.clip(CircleShape).background(background).padding(horizontal = 7.dp, vertical = 4.dp)
-            .semantics { contentDescription = "后端服务：$label" },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-        Text(label, color = color, fontSize = 10.sp, maxLines = 1)
-    }
-}
-
-@Composable
-private fun HomeAction(id: Int, label: String, click: () -> Unit) {
-    Column(
-        Modifier.width(92.dp).heightIn(min = 70.dp).clip(RoundedCornerShape(18.dp)).press(click),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Sticker(id, Modifier.size(42.dp, 38.dp))
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -153,115 +95,141 @@ fun Avatar(text: String, color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SpaceScreen(back: () -> Unit, log: () -> Unit, calendar: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(ColorWhite)) {
-        val bannerHeight = (maxHeight * .30f).coerceAtMost(245.dp)
-        val compact = maxHeight < 610.dp
-        val closeInset = if (compact) 22.dp else 32.dp
-        val tileWidth = (maxWidth - 40.dp) / 2
-        val tileHeight = minOf(tileWidth * .59f, 108.dp, (maxHeight - bannerHeight - 176.dp) / 2)
-            .coerceAtLeast(44.dp)
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().height(bannerHeight).background(Color(0xFFFFE9BC)).paperTexture(grid = true)) {
-                Canvas(Modifier.align(Alignment.Center).fillMaxHeight(.82f).fillMaxWidth(.76f)) {
-                    val heart = Path().apply {
-                        moveTo(size.width * .5f, size.height * .93f)
-                        cubicTo(-size.width * .35f, size.height * .33f, size.width * .19f, -size.height * .27f, size.width * .5f, size.height * .21f)
-                        cubicTo(size.width * .81f, -size.height * .27f, size.width * 1.35f, size.height * .33f, size.width * .5f, size.height * .93f)
-                        close()
+internal fun SpaceScreen(
+    album: () -> Unit = {},
+    background: Bitmap? = null, backgroundUpdating: Boolean = false, changeBackground: ((Bitmap?, Long) -> Unit)? = null,
+    connectLabel: String? = null, connect: (() -> Unit)? = null,
+    backgroundLoading: Boolean = false,
+    celebrateAnniversary: () -> Unit = {},
+    backgroundRevision: Long = 0L,
+    backgroundOwner: Any? = null,
+    backgroundTransition: BackgroundTransition = rememberBackgroundTransition(backgroundOwner, background, !backgroundLoading),
+    visible: Boolean = true,
+    paired: Boolean = false,
+    myAvatar: Bitmap? = null,
+    partnerAvatar: Bitmap? = null,
+) {
+    var cropSource by rememberSaveable(backgroundOwner) { mutableStateOf<Uri?>(null) }
+    var showBackgroundOptions by rememberSaveable(backgroundOwner) { mutableStateOf(false) }
+    var editRevision by rememberSaveable(backgroundOwner) { mutableStateOf(0L) }
+    var bannerSize by remember { mutableStateOf(IntSize.Zero) }
+    val picker = if (changeBackground != null) {
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) cropSource = uri
+        }
+    } else null
+    val canEditBackground = picker != null && !backgroundLoading && !backgroundUpdating
+    val haptics = LocalHapticFeedback.current
+    val openBackgroundOptions = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        editRevision = backgroundRevision
+        showBackgroundOptions = true
+    }
+    val bannerGesture = if (canEditBackground) {
+        Modifier.pointerInput(haptics, backgroundRevision) {
+            detectTapGestures(onLongPress = { openBackgroundOptions() })
+        }.semantics {
+            onLongClick(label = "设置情侣空间背景") { openBackgroundOptions(); true }
+        }
+    } else Modifier
+    if (showBackgroundOptions && picker != null && changeBackground != null) {
+        BackgroundOptionsDialog("情侣空间背景", background != null, dismiss = { showBackgroundOptions = false },
+            choose = {
+                showBackgroundOptions = false
+                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            restoreDefault = { showBackgroundOptions = false; changeBackground(null, editRevision) },
+        )
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+        val bannerHeight = minOf(maxWidth / 1.6f, maxHeight * .55f, 285.dp)
+        val source = cropSource
+        if (source != null && changeBackground != null && bannerSize.width > 0 && bannerSize.height > 0) {
+            BackgroundCropDialog(source, bannerSize, { cropSource = null }) { changeBackground(it, editRevision) }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(bannerHeight).clipToBounds().onSizeChanged { bannerSize = it }) {
+                Box(Modifier.matchParentSize().then(bannerGesture)) {
+                    if (backgroundLoading) {
+                        Spacer(Modifier.matchParentSize().loadingFill())
+                    } else {
+                        WipingBackground(backgroundTransition, visible) {
+                            Image(
+                                painterResource(R.drawable.suki_space_memories), contentDescription = null,
+                                modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop,
+                            )
+                            val bannerTop = Color(0xFFFFE9DE)
+                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                                0f to bannerTop,
+                                .12f to bannerTop.copy(alpha = .08f),
+                                .77f to Color.Transparent,
+                                1f to Color(0xFFFCF2EE),
+                            )))
+                        }
                     }
-                    drawPath(heart, Color(0xFFFFD6D6))
                 }
-                Text("定位报备", color = Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp))
             }
             Column(
-                Modifier.fillMaxWidth().weight(1f).background(ColorWhite).padding(horizontal = 15.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp),
+                Modifier.fillMaxWidth().padding(start = 13.dp, end = 13.dp, top = 9.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Sticker(R.drawable.sk_heart, Modifier.size(if (compact) 21.dp else 27.dp))
-                    Text("情侣空间", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 16.sp else 19.sp)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Sticker(R.drawable.space_couple_hearts, Modifier.size(38.dp))
+                    Text("情侣空间", Modifier.weight(1f), color = LogInk, fontWeight = FontWeight.Bold,
+                        fontSize = 25.sp, lineHeight = 31.sp)
+                    if (paired) {
+                        Spacer(Modifier.weight(1f))
+                        Row(horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
+                            AvatarThumbnail(myAvatar, Modifier.size(30.dp), "我的头像")
+                            AvatarThumbnail(partnerAvatar, Modifier.size(30.dp), "对方的头像")
+                        }
+                    }
+                    if (connectLabel != null && connect != null) {
+                        Primary(connectLabel, connect, quiet = true)
+                    }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    SpaceShortcut("心情日记", R.drawable.mood_calm, Modifier.weight(1f), compact, calendar)
-                    SpaceShortcut("恋爱相册", R.drawable.sk_camera, Modifier.weight(1f), compact)
-                    SpaceShortcut("纪念日", R.drawable.sk_heart, Modifier.weight(1f), compact)
-                    SpaceShortcut("经期记录", R.drawable.sk_check, Modifier.weight(1f), compact)
-                }
-                Row(Modifier.fillMaxWidth().height(tileHeight), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SpaceTile("恋爱挑战", "0/4", R.drawable.sk_flag, Modifier.weight(1f))
-                    SpaceTile("默契挑战", "默契值：0%", R.drawable.sk_mail, Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth().height(tileHeight), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SpaceTile("SukiLog", "分享日常记录", R.drawable.sk_camera, Modifier.weight(1f), log)
-                    SpaceTile("恋爱惊喜", "礼物/约会", R.drawable.sk_gift, Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SpaceShortcut(SpaceDestination.Album, Modifier.weight(1f).fillMaxHeight(), album)
+                    SpaceShortcut(SpaceDestination.Anniversary, Modifier.weight(1f).fillMaxHeight(), celebrateAnniversary)
                 }
             }
         }
-        Box(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = closeInset).size(48.dp)
-                .clip(CircleShape).background(ColorWhite).border(1.6.dp, Ink, CircleShape).press(back)
-                .semantics { contentDescription = "关闭情侣空间" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("×", color = Ink, fontSize = 25.sp)
-        }
-    }
-}
-
-@Composable
-private fun SpaceShortcut(title: String, icon: Int, modifier: Modifier, compact: Boolean, click: (() -> Unit)? = null) {
-    val shape = modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
-    Column(if (click == null) shape else shape.press(click), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(if (compact) 30.dp else 43.dp).border(1.5.dp, Ink, CircleShape), contentAlignment = Alignment.Center) {
-            Sticker(icon, Modifier.size(if (compact) 18.dp else 25.dp))
-        }
-        Spacer(Modifier.height(3.dp))
-        Text(title, color = Ink, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun SpaceTile(title: String, description: String, icon: Int, modifier: Modifier = Modifier, click: (() -> Unit)? = null) {
-    val box = modifier.fillMaxHeight().clip(RoundedCornerShape(12.dp)).border(1.5.dp, Ink, RoundedCornerShape(12.dp))
-    Row(
-        (if (click == null) box else box.press(click)).padding(horizontal = 9.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text(description, color = Muted, fontSize = 11.sp, maxLines = 1)
-        }
-        Sticker(icon, Modifier.size(31.dp))
+        if (backgroundUpdating) Box(Modifier.align(Alignment.Center)) { SukiNotice("正在处理情侣空间背景…") }
     }
 }
 
 @Composable
 @OptIn(FlowPreview::class)
 fun ChatScreen(
-    back: () -> Unit,
     profile: AppProfile?,
     days: Map<LocalDate, Day>,
     selectedDate: LocalDate,
     onDate: (LocalDate) -> Unit,
     onMonth: (YearMonth) -> Unit,
     onScrollState: (Boolean) -> Unit,
-    logout: () -> Unit,
+    back: () -> Unit,
+    recordedDates: Set<LocalDate> = emptySet(),
+    openDiary: (() -> Unit)? = null,
+    networkAvailable: Boolean = true,
 ) {
-    var confirmLogout by remember { mutableStateOf(false) }
-    val anchorMonth = remember(profile?.userId, profile?.coupleId) { YearMonth.from(selectedDate) }
-    val monthRequests = remember(profile?.userId, profile?.coupleId) { mutableSetOf<YearMonth>() }
+    val anchorMonthKey = rememberSaveable(profile?.userId, profile?.coupleId) { YearMonth.from(selectedDate).toString() }
+    val anchorMonth = remember(anchorMonthKey) { YearMonth.parse(anchorMonthKey) }
     val monthListState = rememberLazyListState(initialFirstVisibleItemIndex = 1200)
     val loadMonth by rememberUpdatedState(onMonth)
-    LaunchedEffect(anchorMonth) { monthListState.scrollToItem(1200) }
-    LaunchedEffect(monthListState, anchorMonth) {
-        snapshotFlow { monthListState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Int }.distinct() }
-            .distinctUntilChanged()
+    LaunchedEffect(monthListState, anchorMonth, networkAvailable) {
+        if (!networkAvailable) return@LaunchedEffect
+        snapshotFlow {
+            if (monthListState.isScrollInProgress) emptyList()
+            else monthListState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Int }
+        }
             .debounce(250)
+            .filter { it.isNotEmpty() }
+            .distinctUntilChanged()
             .collect { indices ->
                 indices.forEach { index ->
                     val month = anchorMonth.minusMonths(1200L - index)
-                    if (monthRequests.add(month)) loadMonth(month)
+                    loadMonth(month)
                 }
             }
     }
@@ -270,83 +238,105 @@ fun ChatScreen(
             .distinctUntilChanged()
             .collect(onScrollState)
     }
-    Column(Modifier.fillMaxSize().background(Paper)) {
-        Row(
-            Modifier.fillMaxWidth().height(59.dp).background(Paper).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BackButton(back)
-            Text("日历", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Column(
-                Modifier.clip(RoundedCornerShape(18.dp)).background(ColorWhite).press({ confirmLogout = true })
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                horizontalAlignment = Alignment.End,
-            ) {
-                Text(profile?.nickname.orEmpty(), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text("退出当前用户", color = Muted, fontSize = 10.sp)
-            }
+    CalendarScrollSensitivity {
+        CalendarContents(monthListState, anchorMonth, selectedDate, days, onDate, recordedDates, openDiary, back)
+    }
+}
+
+@Composable
+internal fun CalendarScrollSensitivity(content: @Composable () -> Unit) {
+    val configuration = LocalViewConfiguration.current
+    val dragThreshold = with(LocalDensity.current) { 2.dp.toPx() }
+    val calendarConfiguration = remember(configuration, dragThreshold) {
+        object : ViewConfiguration by configuration {
+            override val touchSlop = minOf(configuration.touchSlop, dragThreshold)
         }
-        val record = days[selectedDate] ?: Day()
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(14.dp)).background(ColorWhite).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides calendarConfiguration, content = content)
+}
+
+@Composable
+private fun CalendarContents(
+    monthListState: LazyListState,
+    anchorMonth: YearMonth, selectedDate: LocalDate, days: Map<LocalDate, Day>, onDate: (LocalDate) -> Unit,
+    recordedDates: Set<LocalDate>, openDiary: (() -> Unit)?, back: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().scrollable(monthListState, Orientation.Vertical, reverseDirection = true),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("${selectedDate.year}年${selectedDate.monthValue}月${selectedDate.dayOfMonth}日", color = Ink,
-                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("向上或向下滑动浏览月份", color = Muted, fontSize = 11.sp)
-            }
-            listOf(record.me, record.partner).forEachIndexed { index, entry ->
-                if (index > 0) Spacer(Modifier.width(8.dp))
-                if (entry != null) Sticker(entry.mood.stickerId(), Modifier.size(25.dp), "${if (index == 0) "我" else "对方"} ${entry.mood.title}")
-                else Text("—", color = Muted, fontSize = 13.sp)
+            SukiPageHeader("打卡日历", back, height = 64.dp)
+            val record = days[selectedDate] ?: Day()
+            Row(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp)
+                    .logPanel(21.dp, 7.dp).padding(horizontal = 11.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Box(Modifier.size(33.dp).background(LogPeach, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                    LogIcon(R.drawable.log_calendar, LogOrange, Modifier.size(18.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(calendarDateLabel(selectedDate), color = LogInk, fontSize = 15.sp, lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold)
+                    Text("向上或向下滑动浏览月份", color = LogMuted, fontSize = 11.sp, lineHeight = 15.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                val showDiary = selectedDate in recordedDates && openDiary != null
+                Box(contentAlignment = Alignment.CenterEnd) {
+                    CompositionLocalProvider(LocalPeachControls provides true) {
+                        Primary(
+                            "查看日记", { openDiary?.invoke() },
+                            modifier = if (showDiary) Modifier else Modifier.alpha(0f).clearAndSetSemantics { },
+                            enabled = showDiary,
+                        )
+                    }
+                    if (!showDiary) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf(record.me, record.partner).forEachIndexed { index, entry ->
+                                Box(Modifier.size(24.dp).background(LogPeach.copy(alpha = .65f), CircleShape),
+                                    contentAlignment = Alignment.Center) {
+                                    if (entry != null) Sticker(entry.mood.stickerId(), Modifier.size(18.dp),
+                                        "${if (index == 0) "我" else "对方"} ${entry.mood.title}")
+                                    else Text("—", color = LogMuted, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
             state = monthListState,
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 5.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(count = 2401, key = { it }) { index ->
                 val month = anchorMonth.minusMonths(1200L - index)
-                MoodMonthCard(month, selectedDate, days, onDate)
+                MoodMonthCard(month, selectedDate, days, onDate, recordedDates)
             }
-        }
-    }
-    if (confirmLogout) SukiDialog(
-        title = "要暂时离开吗？",
-        dismiss = { confirmLogout = false },
-        button = "退出登录",
-        confirm = { confirmLogout = false; logout() },
-        cancelLabel = "我再看看",
-        cancel = { confirmLogout = false },
-    ) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color(0xFFFFF2E8)).padding(13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-        ) {
-            Sticker(R.drawable.mood_love, Modifier.size(42.dp), "爱心")
-            Text("退出后要重新登录，\n你们的心情日历会在下次回来时等你。", color = Ink, fontSize = 13.sp, lineHeight = 19.sp)
         }
     }
 }
 
 @Composable
-private fun MoodMonthCard(month: YearMonth, selectedDate: LocalDate, days: Map<LocalDate, Day>, onDate: (LocalDate) -> Unit) {
+private fun MoodMonthCard(
+    month: YearMonth, selectedDate: LocalDate, days: Map<LocalDate, Day>,
+    onDate: (LocalDate) -> Unit, recordedDates: Set<LocalDate>,
+) {
     val startOffset = month.atDay(1).dayOfWeek.value - 1
     val weeks = (startOffset + month.lengthOfMonth() + 6) / 7
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(ColorWhite).padding(10.dp)) {
-        Text("${month.year}年${month.monthValue}月", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 5.dp, top = 3.dp, bottom = 5.dp))
-        Row(Modifier.fillMaxWidth()) {
-            "一二三四五六日".forEach { day ->
-                Text(day.toString(), Modifier.weight(1f).height(28.dp), color = Muted, textAlign = TextAlign.Center, fontSize = 11.sp)
+    Column(Modifier.fillMaxWidth().logPanel(22.dp, 8.dp).padding(horizontal = 9.dp, vertical = 11.dp)) {
+        Text("${month.year}年${month.monthValue}月", color = LogInk, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+        Row(Modifier.fillMaxWidth().background(ColorWhite.copy(alpha = .72f), RoundedCornerShape(11.dp))) {
+            "一二三四五六日".forEachIndexed { index, day ->
+                Text(day.toString(), Modifier.weight(1f).padding(vertical = 5.dp),
+                    color = if (index >= 5) LogOrange else LogMuted, textAlign = TextAlign.Center,
+                    fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
+        Spacer(Modifier.height(4.dp))
         repeat(weeks) { week ->
             Row(Modifier.fillMaxWidth()) {
                 repeat(7) { weekday ->
@@ -356,20 +346,23 @@ private fun MoodMonthCard(month: YearMonth, selectedDate: LocalDate, days: Map<L
                     } else {
                         val date = month.atDay(number)
                         val value = days[date]
+                        val active = date == selectedDate
+                        val meMood = value?.me?.mood
+                        val partnerMood = value?.partner?.mood
+                        val recorded = date in recordedDates || meMood != null || partnerMood != null
                         Column(
-                            Modifier.weight(1f).height(45.dp).padding(1.dp).clip(RoundedCornerShape(9.dp))
-                                .background(if (date == selectedDate) Color(0xFFFFE8B9) else Paper)
-                                .clickable(indication = null, interactionSource = null) { onDate(date) },
+                            Modifier.weight(1f).heightIn(min = 45.dp).padding(1.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (active) LogPeach else Color.Transparent)
+                                .selectable(selected = active, indication = null, interactionSource = null, onClick = { onDate(date) })
+                                .semantics { contentDescription = calendarDateLabel(date) + if (recorded) "，已打卡" else "" },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Text(number.toString(), color = Ink, fontSize = 12.sp,
-                                fontWeight = if (date == selectedDate) FontWeight.Bold else FontWeight.Normal)
-                            val meMood = value?.me?.mood
-                            val partnerMood = value?.partner?.mood
-                            if (meMood != null || partnerMood != null) Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                                if (meMood != null) Sticker(meMood.stickerId(), Modifier.size(9.dp), meMood.title)
-                                if (partnerMood != null) Sticker(partnerMood.stickerId(), Modifier.size(9.dp), partnerMood.title)
+                            CalendarDateNumber(number, recorded, active)
+                            Row(Modifier.height(11.dp), horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (meMood != null) Sticker(meMood.stickerId(), Modifier.size(11.dp), "我 ${meMood.title}")
+                                if (partnerMood != null) Sticker(partnerMood.stickerId(), Modifier.size(11.dp), "对方 ${partnerMood.title}")
                             }
                         }
                     }
@@ -379,19 +372,30 @@ private fun MoodMonthCard(month: YearMonth, selectedDate: LocalDate, days: Map<L
     }
 }
 
+private fun calendarDateLabel(date: LocalDate) = "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+
 @Preview(name = "小屋", widthDp = 360, heightDp = 780)
 @Composable
 private fun HomePreview() = SukiTheme {
-    HomeScreen(false, onLog = {}, onCamera = {}, onSpace = {}, onChat = {}, onSettings = {})
+    HomeNavigationLayout(HomeTab.Home, {}) {
+        HomeScreen(onSettings = {})
+    }
 }
 
 @Preview(name = "情侣空间", widthDp = 360, heightDp = 780)
 @Preview(name = "情侣空间 · 短屏", widthDp = 360, heightDp = 580)
 @Composable
-private fun SpacePreview() = SukiTheme { SpaceScreen(back = {}, log = {}, calendar = {}) }
+private fun SpacePreview() = SukiTheme {
+    HomeNavigationLayout(HomeTab.Space, {}, Modifier.sukiPageBackground(), containerColor = Color.Transparent) {
+        SpaceScreen()
+    }
+}
 
 @Preview(name = "日历", widthDp = 360, heightDp = 780)
 @Composable
 private fun ChatPreview() = SukiTheme {
-    ChatScreen(back = {}, profile = null, days = emptyMap(), selectedDate = LocalDate.now(), onDate = {}, onMonth = {}, onScrollState = {}, logout = {})
+    HomeNavigationLayout(null, {}, Modifier.sukiPageBackground(), containerColor = Color.Transparent) {
+        ChatScreen(profile = null, days = emptyMap(), selectedDate = LocalDate.now(),
+            onDate = {}, onMonth = {}, onScrollState = {}, back = {})
+    }
 }

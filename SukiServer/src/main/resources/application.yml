@@ -1,0 +1,92 @@
+server:
+  port: ${SUKI_PORT:8080}
+  shutdown: graceful
+  tomcat:
+    uri-encoding: UTF-8
+    max-swallow-size: 32MB
+    threads:
+      max: 32
+      min-spare: 2
+  error:
+    include-message: never
+    include-stacktrace: never
+  compression:
+    enabled: false
+
+spring:
+  application:
+    name: suki-server
+  profiles:
+    default: dev
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    url: ${SUKI_DB_URL:jdbc:mysql://localhost:3306/suki?characterEncoding=UTF-8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=REQUIRED}
+    username: ${SUKI_DB_USER:root}
+    password: ${SUKI_DB_PASSWORD:admin}
+    hikari:
+      pool-name: suki-hikari
+      maximum-pool-size: ${SUKI_DB_POOL:5}
+      minimum-idle: 1
+      connection-timeout: 5000
+      validation-timeout: 3000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      keepalive-time: 300000
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+  task:
+    scheduling:
+      pool:
+        size: 2
+      thread-name-prefix: suki-scheduler-
+  mvc:
+    log-resolved-exception: false
+  servlet:
+    multipart:
+      resolve-lazily: true
+      max-file-size: 128MB
+      max-request-size: 129MB
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+suki:
+  app-updates:
+    publisher-user-id: ${SUKI_UPDATE_PUBLISHER_USER_ID:0}
+  media:
+    apk-download-endpoint: ${SUKI_APK_DOWNLOAD_ENDPOINT:}
+  auth:
+    jwt-secret: ${SUKI_JWT_SECRET:}
+    issuer: suki-app
+    access-seconds: ${SUKI_ACCESS_SECONDS:3600}
+    refresh-seconds: ${SUKI_REFRESH_SECONDS:2592000}
+    admin-refresh-seconds: ${SUKI_ADMIN_REFRESH_SECONDS:5184000}
+    refresh-replay-seconds: 60
+  rate-limit:
+    trust-forwarded-for: ${SUKI_TRUST_FORWARDED_FOR:false}
+
+springdoc:
+  packages-to-scan: com.suki.server.module
+  api-docs:
+    path: /v3/api-docs
+    version: OPENAPI_3_0
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+
+logging:
+  level:
+    root: info
+    com.suki.server: info
+    com.baomidou.mybatisplus: warn
+    org.apache.ibatis: warn

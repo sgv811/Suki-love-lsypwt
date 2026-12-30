@@ -1,81 +1,152 @@
 package com.suki.diary
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.net.URI
+
+private enum class ConnectionFeedback(val message: String) {
+    Testing("正在测试连接…"),
+    Online("连接成功，后端在线"),
+    Offline("后端不可用，请检查地址和网络"),
+    InvalidAddress("请填写有效的 HTTP 或 HTTPS 地址"),
+    Disconnected("已断开，记录仍保存在本机"),
+}
 
 @Composable
-fun MediaConnectionPanel(
-    saved: MediaConnection, save: (MediaConnection) -> Unit, close: () -> Unit, modifier: Modifier = Modifier,
+internal fun MediaConnectionDialog(
+    saved: MediaConnection, recentAddresses: List<String>, save: (MediaConnection) -> Unit, close: () -> Unit,
 ) {
-    var address by rememberSaveable { mutableStateOf(saved.baseUrl.ifBlank { LocalMediaServer }) }
     var presets by rememberSaveable { mutableStateOf(false) }
-    var detail by remember { mutableStateOf("") }
-    val shape = RoundedCornerShape(23.dp)
-    Column(
-        modifier.shadow(6.dp, shape).clip(shape).background(Color(0xFFFFFBF3)).paperTexture()
-            .border(1.4.dp, Color(0xFFC99869), shape).verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Sticker(R.drawable.sk_camera, Modifier.size(34.dp))
-            Text("后端连接", Modifier.weight(1f).padding(start = 8.dp), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            VideoControl("关闭后端连接", "×", diameter = 27.dp, click = close)
-        }
-        Primary(if (presets) "预选地址 ▴" else "预选地址 ▾", { presets = !presets }, Modifier.fillMaxWidth(), quiet = true)
-        AnimatedVisibility(presets, enter = expandVertically(), exit = shrinkVertically()) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                val options = listOf("本机 8080（ADB 转发）" to LocalMediaServer, "love.lsypwt.xyz" to HostedMediaServer)
-                for ((label, url) in options) {
-                    Text(
-                        label, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PaleGold)
-                            .press({ address = url; presets = false; detail = "" }).padding(11.dp),
-                        color = Ink, fontSize = 13.sp,
-                    )
-                }
-            }
-        }
-        SukiField(address, { address = it.take(300); detail = "" }, "http:// 或 https:// 后端地址")
-        if (detail.isNotEmpty()) Text(detail, color = Ink, fontSize = 12.sp)
-        Primary("保存", {
-            val baseUrl = normalizeMediaUrl(address)
-            if (baseUrl == null) detail = "请填写有效的 HTTP 或 HTTPS 地址"
-            else save(MediaConnection(baseUrl))
-        }, Modifier.fillMaxWidth())
-        if (saved.baseUrl.isNotBlank()) {
-            Text("断开连接", Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(10.dp))
-                .press({ save(MediaConnection()); detail = "已断开，记录仍保存在本机" }).padding(7.dp), color = Muted, fontSize = 12.sp)
+    SukiDialogWindow(dismiss = { if (presets) presets = false else close() }, fixedWithKeyboard = true) {
+        MediaConnectionPanel(saved, recentAddresses, save, close, presets, { presets = it }, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun MediaConnectionPanel(
+    saved: MediaConnection, recentAddresses: List<String>, save: (MediaConnection) -> Unit, close: () -> Unit,
+    presets: Boolean, onPresetsChange: (Boolean) -> Unit, modifier: Modifier = Modifier,
+) {
+    var address by rememberSaveable { mutableStateOf(saved.baseUrl) }
+    var detail by remember { mutableStateOf<ConnectionFeedback?>(null) }
+    var testAddress by remember { mutableStateOf<String?>(null) }
+    val addresses = remember(recentAddresses) { listOf(HostedMediaServer) + recentAddresses }
+
+    LaunchedEffect(testAddress) {
+        val candidate = testAddress ?: return@LaunchedEffect
+        val online = MediaApi.serviceIsOnline(candidate)
+        if (testAddress == candidate) {
+            detail = if (online) ConnectionFeedback.Online else ConnectionFeedback.Offline
+            testAddress = null
         }
     }
+
+    fun updateAddress(value: String) {
+        address = value
+        testAddress = null
+        detail = null
+    }
+
+    fun testConnection() {
+        val candidate = normalizeMediaUrl(address)
+        if (candidate == null) {
+            detail = ConnectionFeedback.InvalidAddress
+        } else {
+            detail = ConnectionFeedback.Testing
+            testAddress = candidate
+        }
+    }
+
+    fun saveAddress() {
+        val baseUrl = normalizeMediaUrl(address)
+        if (baseUrl == null) detail = ConnectionFeedback.InvalidAddress
+        else save(MediaConnection(baseUrl))
+    }
+    SukiDialogCard("后端连接", close, modifier, closeLabel = "关闭后端连接", content = {
+        FloatingOptionMenu(
+            rowHeight = 32.dp,
+            expanded = presets,
+            options = addresses,
+            dismiss = { onPresetsChange(false) },
+            choose = { index ->
+                updateAddress(addresses[index])
+                onPresetsChange(false)
+            },
+            focusable = true,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DropdownTrigger("预选地址", presets, { onPresetsChange(!presets) }, Modifier.weight(1f))
+                Text("测试连接", Modifier.press(::testConnection, enabled = testAddress == null, showIndication = false)
+                    .heightIn(min = 42.dp).wrapContentHeight().padding(horizontal = 6.dp),
+                    color = Color(0xFF2459A8).copy(alpha = if (testAddress == null) 1f else .55f), fontSize = 13.sp)
+            }
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            SukiField(address, { updateAddress(it.take(300)) }, "http:// 或 https:// 后端地址",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { saveAddress() }))
+            val lineHeight = 16.sp
+            val feedbackHeight = with(LocalDensity.current) { lineHeight.toDp() }
+            Box(Modifier.fillMaxWidth().height(feedbackHeight).padding(start = 3.dp),
+                contentAlignment = Alignment.CenterStart) {
+                detail?.let { feedback ->
+                    val color = when (feedback) {
+                        ConnectionFeedback.Online -> Color(0xFF287347)
+                        ConnectionFeedback.Offline, ConnectionFeedback.InvalidAddress -> MaterialTheme.colorScheme.error
+                        else -> LogMuted
+                    }
+                    Text(feedback.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = color, fontSize = 12.sp, lineHeight = lineHeight,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Primary("保存", ::saveAddress, Modifier.fillMaxWidth())
+        }
+        if (saved.baseUrl.isNotBlank()) {
+            Text("断开连接", Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(10.dp))
+                .press({ save(MediaConnection()); detail = ConnectionFeedback.Disconnected }).padding(7.dp),
+                color = Muted, fontSize = 12.sp)
+        }
+    })
 }
 
 @Preview(name = "后端连接", widthDp = 360, showBackground = true)
 @Composable
-private fun MediaConnectionPreview() = SukiTheme {
+private fun MediaConnectionPreview() = MediaConnectionPreviewContent(false)
+
+@Preview(name = "后端连接 · 最近地址", widthDp = 360, heightDp = 580, showBackground = true)
+@Composable
+private fun MediaConnectionPresetsPreview() = MediaConnectionPreviewContent(true)
+
+@Composable
+private fun MediaConnectionPreviewContent(expanded: Boolean) = SukiTheme {
     var saved by remember { mutableStateOf(MediaConnection()) }
+    var presets by remember { mutableStateOf(expanded) }
     Box(Modifier.padding(12.dp)) {
         MediaConnectionPanel(
-            saved = saved, save = { saved = it }, close = {}, modifier = Modifier.fillMaxWidth(),
-
+            saved = saved, recentAddresses = listOf(LocalMediaServer), save = { saved = it }, close = {}, presets = presets,
+            onPresetsChange = { presets = it }, modifier = Modifier.fillMaxWidth(),
         )
     }
 }

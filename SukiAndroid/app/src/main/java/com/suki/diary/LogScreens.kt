@@ -3,13 +3,12 @@ package com.suki.diary
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,138 +16,170 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import android.Manifest
-import android.app.TimePickerDialog
+import android.graphics.Bitmap
+import android.widget.EditText
+import android.text.InputType
+import android.net.Uri
 import android.os.Build
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.app.NotificationManagerCompat
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.awaitCancellation
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.widget.doAfterTextChanged
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
+import java.time.Instant
 import java.time.LocalTime
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
-private val CardShape = RoundedCornerShape(17.dp)
-private val DateText: (LocalDate) -> String = { "${it.year}年${it.monthValue}月${it.dayOfMonth}日" }
+internal fun logDateText(date: LocalDate) = "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+
+@Composable
+private fun DiarySyncProgress(transfer: DiaryTransfer) {
+    val percent = transfer.percent
+    TransferProgress(
+        if (percent < 100) "正在上传 SukiLog 视频" else "正在确认并发布日记",
+        percent.takeIf { it < 100 },
+    )
+}
 
 @Composable
 fun LogScreen(
-    days: Map<LocalDate, Day>, preferences: SukiSettings, clipFile: (String) -> File?, day: LocalDate,
-    back: () -> Unit, openCalendar: () -> Unit,
-    settings: () -> Unit, export: () -> Unit, open: (Person) -> Unit, more: (Person) -> Unit,
+    days: Map<LocalDate, Day>, clipFile: (String) -> File?, day: LocalDate,
+    openCalendar: () -> Unit,
+    downloadDay: () -> Unit, open: (Person) -> Unit, more: (Person) -> Unit,
     calendar: Boolean, dismissCalendar: () -> Unit, onDate: (LocalDate) -> Unit, playbackError: () -> Unit,
     allowPlayback: Boolean = true,
     calendarDays: Map<LocalDate, Day> = days,
     onMonth: (YearMonth) -> Unit = {},
     recordDate: LocalDate = LocalDate.now(),
     allowPartnerRecording: Boolean = true,
-    exportReady: Boolean? = null,
+    transfer: DiaryTransfer? = null,
+    uploadSuccess: Boolean = false,
+    uploadError: String? = null,
+    retryPending: (() -> Unit)? = null,
+    pendingMessage: String = "记录已存到本机，等待同步",
+    retryLabel: String = "立即同步",
     loadMissing: (suspend (File) -> Unit)? = null,
+    loadThumbnail: (suspend (File) -> Bitmap?)? = null,
+    recordedDates: Set<LocalDate> = emptySet(),
+    refreshVideos: (suspend () -> Boolean)? = null,
+    myName: String = Person.Me.title,
+    avatarForPerson: (Person) -> Bitmap? = { null },
+    timelineContent: (@Composable (Boolean) -> Unit)? = null,
 ) {
-    val entry = days[day] ?: Day()
-    val openMonth by rememberUpdatedState(openCalendar)
-    val closeMonth by rememberUpdatedState(dismissCalendar)
-    Column(Modifier.fillMaxSize().background(ColorWhite)) {
-        LogHeader(back, settings, export, exportReady ?: (entry.me != null && entry.partner != null))
-        Column(
-            Modifier.fillMaxSize().pointerInput(calendar) {
-                val threshold = 36.dp.toPx()
-                var displacement = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { displacement = 0f },
-                    onDragEnd = {
-                        if (!calendar && displacement >= threshold) openMonth()
-                        if (calendar && displacement <= -threshold) closeMonth()
-                    },
-                ) { _, delta -> displacement += delta }
-            }.padding(horizontal = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                Modifier.heightIn(min = 53.dp).clip(RoundedCornerShape(24.dp))
-                    .press(if (calendar) dismissCalendar else openCalendar).padding(horizontal = 13.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    val dateTransitionDistance = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val reveal = animateFloatAsState(
+        if (calendar) 1f else 0f,
+        spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = .002f),
+        label = "calendar panel",
+    )
+    val panelVisible by remember(reveal) { derivedStateOf { reveal.value > 0f } }
+    val panelExpanded by remember(reveal) { derivedStateOf { reveal.value >= .999f } }
+    Column(Modifier.fillMaxSize()) {
+        LogHeader(day, reveal, if (calendar) dismissCalendar else openCalendar, downloadDay, allowPlayback && !calendar && !panelVisible)
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            SukiPullRefresh(
+                contentKey = day,
+                subject = "视频",
+                enabled = refreshVideos != null && allowPlayback && !calendar && !panelVisible,
+                refresh = { refreshVideos?.invoke() ?: false },
             ) {
-                Text(DateText(day), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                val turn = animateFloatAsState(if (calendar) 180f else 0f, spring(), label = "calendar arrow")
-                Text("▾", color = Ink, modifier = Modifier.graphicsLayer { rotationZ = turn.value })
-            }
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                AnimatedContent(day, Modifier.fillMaxSize(), label = "daily entries", transitionSpec = {
-                    val direction = if (targetState >= initialState) 1 else -1
-                    (fadeIn(tween(190)) + slideInHorizontally(tween(230)) { direction * it / 10 })
-                        .togetherWith(fadeOut(tween(130)) + slideOutHorizontally(tween(180)) { -direction * it / 12 })
-                }) { date ->
-                    val value = days[date] ?: Day()
-                    val cards = if (preferences.partnerFirst) listOf(Person.Partner, Person.Me) else listOf(Person.Me, Person.Partner)
-                    var selectedPlayer by remember(date) { mutableStateOf<Person?>(null) }
-                    Column(Modifier.fillMaxSize().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (value.me != null) {
-                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Sticker(value.me.mood.stickerId(), Modifier.size(24.dp), value.me.mood.title)
-                                Spacer(Modifier.size(18.dp, 3.dp).clip(RoundedCornerShape(3.dp)).background(Gold))
+                Column(Modifier.matchParentSize()) {
+                    Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
+                        if (timelineContent != null) {
+                            timelineContent(!calendar && !panelVisible)
+                        } else AnimatedContent(day, Modifier.fillMaxSize().padding(horizontal = 14.dp), label = "daily entries", transitionSpec = {
+                            val direction = if (targetState >= initialState) 1 else -1
+                            pageTransition(direction, dateTransitionDistance).using(null)
+                        }) { date ->
+                            val value = days[date] ?: Day()
+                            var selectedPlayer by remember(date) { mutableStateOf<Person?>(null) }
+                            Column(
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                listOf(Person.Me, Person.Partner).forEach { person ->
+                                    val entry = value.entry(person)
+                                    val recordable = date == recordDate && (person == Person.Me || allowPartnerRecording)
+                                    LogVideoCard(
+                                        name = if (person == Person.Me) myName else person.title,
+                                        title = entry?.displayTime(true) ?: "当天",
+                                        entry = entry,
+                                        avatar = avatarForPerson(person),
+                                        capture = if (recordable) ({ open(person) }) else null,
+                                        more = { more(person) },
+                                    ) {
+                                        if (entry != null) {
+                                            VideoPreview(
+                                                file = clipFile(entry.clip), rotatePortrait = false, localPortraitCover = true,
+                                                active = allowPlayback && !calendar && !panelVisible && date == day && selectedPlayer == person,
+                                                onPlay = { selectedPlayer = person }, failed = playbackError,
+                                                loadMissing = loadMissing, loadThumbnail = loadThumbnail, loop = true, shadeCover = false,
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                        }
-                        LandscapeCard(Modifier.weight(1f)) {
-                            val person = cards.first()
-                            EntryCard(
-                                person, value.entry(person), clipFile, preferences.show24Hours, open, more,
-                                allowPlayback && !calendar && date == day && selectedPlayer == person,
-                                onPlay = { selectedPlayer = person }, failed = playbackError,
-                                recordable = date == recordDate && (person == Person.Me || allowPartnerRecording),
-                                loadMissing = loadMissing,
-                            )
-                        }
-                        LandscapeCard(Modifier.weight(1f)) { PetCard(Modifier.matchParentSize()) }
-                        LandscapeCard(Modifier.weight(1f)) {
-                            val person = cards.last()
-                            EntryCard(
-                                person, value.entry(person), clipFile, preferences.show24Hours, open, more,
-                                allowPlayback && !calendar && date == day && selectedPlayer == person,
-                                onPlay = { selectedPlayer = person }, failed = playbackError,
-                                recordable = date == recordDate && (person == Person.Me || allowPartnerRecording),
-                                loadMissing = loadMissing,
-                            )
                         }
                     }
                 }
-                if (calendar) {
+                Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        transfer != null -> DiarySyncProgress(transfer)
+                        uploadSuccess -> SukiNotice("上传成功，日记已发布", success = true)
+                        uploadError != null -> SukiNotice(uploadError)
+                        retryPending != null && !calendar && !panelVisible -> Row(
+                            Modifier.padding(horizontal = 16.dp).widthIn(max = 400.dp)
+                                .promptSurface(RoundedCornerShape(18.dp)).padding(start = 12.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(pendingMessage, Modifier.weight(1f), color = Ink, fontSize = 13.sp)
+                            TextButton(onClick = retryPending) { Text(retryLabel, color = LogOrange) }
+                        }
+                    }
+                }
+            }
+            if (calendar || panelVisible) {
+                Box(Modifier.matchParentSize().clipToBounds()) {
                     Spacer(
-                        Modifier.matchParentSize().background(Color(0x18281910))
+                        Modifier.matchParentSize()
                             .clickable(indication = null, interactionSource = null, onClick = dismissCalendar)
                             .semantics { contentDescription = "收起日历" },
                     )
-                }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = calendar,
-                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                    enter = expandVertically(tween(285), expandFrom = Alignment.Top) +
-                        slideInVertically(tween(285)) { -it / 5 } + fadeIn(tween(170)),
-                    exit = shrinkVertically(tween(230), shrinkTowards = Alignment.Top) +
-                        slideOutVertically(tween(230)) { -it / 5 } + fadeOut(tween(160)),
-                ) {
-                    CalendarMonthGrid(day, calendarDays, onDate, onMonth)
+                    Box(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 14.dp)
+                            .graphicsLayer { translationY = (reveal.value - 1f) * size.height },
+                    ) {
+                        CalendarMonthGrid(day, calendarDays, onDate, onMonth, calendar && panelExpanded, recordedDates)
+                    }
                 }
             }
         }
@@ -156,53 +187,89 @@ fun LogScreen(
 }
 
 @Composable
-private fun LogHeader(back: () -> Unit, settings: () -> Unit, export: () -> Unit, ready: Boolean) {
-    Row(Modifier.fillMaxWidth().height(59.dp).background(Paper).paperTexture(), verticalAlignment = Alignment.CenterVertically) {
-        BackButton(back)
-        Sticker(R.drawable.sk_wordmark, Modifier.size(82.dp, 32.dp), "SukiLog")
-        Spacer(Modifier.weight(1f))
-        if (ready) StickerButton(R.drawable.sk_download, "下载分享", onClick = export)
-        else Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-            Sticker(R.drawable.sk_download, Modifier.size(26.dp).graphicsLayer { alpha = .35f }, "双方拍摄后可下载分享")
+private fun LogHeader(
+    day: LocalDate, reveal: State<Float>, toggleCalendar: () -> Unit, downloadDay: () -> Unit, canDownload: Boolean,
+) {
+    Box(Modifier.fillMaxWidth().height(78.dp)) {
+        Row(
+            Modifier.align(Alignment.Center).padding(horizontal = 48.dp)
+                .heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
+                .press(toggleCalendar, showIndication = false).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(logDateText(day), Modifier.weight(1f, fill = false), color = LogInk, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            LogIcon(R.drawable.log_chevron, LogInk, Modifier.size(18.dp).graphicsLayer { rotationZ = 180f * reveal.value })
         }
-        StickerButton(R.drawable.sk_settings, "设置", onClick = settings)
-    }
-}
-
-@Composable
-fun CalendarMonthGrid(selected: LocalDate, days: Map<LocalDate, Day>, choose: (LocalDate) -> Unit, onMonth: (YearMonth) -> Unit) {
-    var value by rememberSaveable { mutableStateOf(YearMonth.from(selected).toString()) }
-    val month = YearMonth.parse(value)
-    LaunchedEffect(month) { onMonth(month) }
-    val startingWeekday = month.atDay(1).dayOfWeek.value - 1
-    Column(
-        Modifier.fillMaxWidth().clip(CardShape).background(Color(0xFFFFFBF2)).paperTexture()
-            .border(1.3.dp, Color(0xFFD3A879), CardShape)
-            .pointerInput(month) {
-                val threshold = 40.dp.toPx()
-                var displacement = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { displacement = 0f },
-                    onHorizontalDrag = { _, distance -> displacement += distance },
-                    onDragEnd = {
-                        when {
-                            displacement <= -threshold -> value = month.plusMonths(1).toString()
-                            displacement >= threshold -> value = month.minusMonths(1).toString()
-                        }
-                    },
+        Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(44.dp)
+            .press(downloadDay, enabled = canDownload, showIndication = false), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(36.dp).logPanel(14.dp, 5.dp), contentAlignment = Alignment.Center) {
+                LogIcon(
+                    R.drawable.log_daily_download, LogControlInk.copy(alpha = if (canDownload) 1f else .45f),
+                    Modifier.size(24.dp), label = "合成并查看当天视频",
                 )
             }
-            .padding(6.dp),
-    ) {
+        }
+    }
+}
+
+@Composable
+private fun CalendarMonthGrid(
+    selected: LocalDate, days: Map<LocalDate, Day>, choose: (LocalDate) -> Unit,
+    onMonth: (YearMonth) -> Unit, expanded: Boolean, recordedDates: Set<LocalDate>,
+) {
+    val firstMonth = YearMonth.of(1, 1)
+    val monthCount = 9999 * 12
+    val selectedPage = ((selected.year - 1) * 12 + selected.monthValue - 1).coerceIn(0, monthCount - 1)
+    val pager = rememberPagerState(initialPage = selectedPage) { monthCount }
+    val scope = rememberCoroutineScope()
+    val settledPage = pager.settledPage
+    LaunchedEffect(settledPage, expanded) {
+        if (expanded) onMonth(firstMonth.plusMonths(settledPage.toLong()))
+    }
+
+    fun turnPage(direction: Int) {
+        if (pager.isScrollInProgress) return
+        val target = pager.settledPage + direction
+        if (target in 0 until monthCount) scope.launch { pager.animateScrollToPage(target) }
+    }
+
+    CalendarScrollSensitivity {
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.fillMaxWidth().logPanel(22.dp, 0.dp),
+        ) { page ->
+            CalendarMonthPage(
+                firstMonth.plusMonths(page.toLong()), selected, days, choose, recordedDates,
+                previous = { turnPage(-1) }, next = { turnPage(1) },
+                hasPrevious = page > 0, hasNext = page < monthCount - 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalendarMonthPage(
+    month: YearMonth, selected: LocalDate, days: Map<LocalDate, Day>, choose: (LocalDate) -> Unit,
+    recordedDates: Set<LocalDate>,
+    previous: () -> Unit, next: () -> Unit, hasPrevious: Boolean, hasNext: Boolean,
+) {
+    val startingWeekday = month.atDay(1).dayOfWeek.value - 1
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).press({ value = month.minusMonths(1).toString() }), contentAlignment = Alignment.Center) { Text("‹", fontSize = 23.sp) }
-            Text("${month.year}年${month.monthValue}月", fontWeight = FontWeight.SemiBold)
-            Box(Modifier.size(44.dp).clip(CircleShape).press({ value = month.plusMonths(1).toString() }), contentAlignment = Alignment.Center) { Text("›", fontSize = 23.sp) }
+            CalendarMonthArrow(previousMonth = true, enabled = hasPrevious, click = previous)
+            Text("${month.year}年${month.monthValue}月", color = LogInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            CalendarMonthArrow(previousMonth = false, enabled = hasNext, click = next)
         }
-        Row(Modifier.fillMaxWidth()) {
-            "一二三四五六日".forEach { Text(it.toString(), Modifier.weight(1f).padding(vertical = 4.dp), color = Muted, textAlign = TextAlign.Center, fontSize = 12.sp) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(11.dp)).background(ColorWhite.copy(alpha = .64f))) {
+            "一二三四五六日".forEach {
+                Text(it.toString(), Modifier.weight(1f).padding(vertical = 4.dp), color = LogMuted,
+                    textAlign = TextAlign.Center, fontSize = 12.sp)
+            }
         }
-        repeat((startingWeekday + month.lengthOfMonth() + 6) / 7) { week ->
+        // Keep the panel height stable while neighboring months share the viewport.
+        repeat(6) { week ->
             Row(Modifier.fillMaxWidth()) {
                 repeat(7) { weekday ->
                     val number = week * 7 + weekday - startingWeekday + 1
@@ -210,17 +277,24 @@ fun CalendarMonthGrid(selected: LocalDate, days: Map<LocalDate, Day>, choose: (L
                     else {
                         val date = month.atDay(number)
                         val record = days[date]
+                        val active = date == selected
+                        val meMood = record?.me?.mood
+                        val partnerMood = record?.partner?.mood
+                        val recorded = date in recordedDates || meMood != null || partnerMood != null
                         Column(
-                            Modifier.weight(1f).heightIn(min = 43.dp).padding(1.dp).clip(RoundedCornerShape(9.dp))
-                                .background(if (date == selected) Gold else Color.Transparent).press({ choose(date) }),
+                            Modifier.weight(1f).heightIn(min = 43.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (active) LogPeach else Color.Transparent).press({ choose(date) })
+                                .semantics {
+                                    contentDescription = logDateText(date) + if (recorded) "，已打卡" else ""
+                                    this.selected = active
+                                },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                         ) {
-                            Text(number.toString(), color = Ink, fontSize = 13.sp, fontWeight = if (date == selected) FontWeight.Bold else FontWeight.Normal)
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                for ((mood, label) in listOf(record?.me?.mood to "我", record?.partner?.mood to "对方")) {
-                                    if (mood != null) Sticker(mood.stickerId(), Modifier.size(10.dp), "$label ${mood.title}")
-                                    else Spacer(Modifier.size(10.dp))
-                                }
+                            CalendarDateNumber(number, recorded, active)
+                            Row(Modifier.height(10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (meMood != null) Sticker(meMood.stickerId(), Modifier.size(10.dp), "我 ${meMood.title}")
+                                if (partnerMood != null) Sticker(partnerMood.stickerId(), Modifier.size(10.dp), "对方 ${partnerMood.title}")
                             }
                         }
                     }
@@ -231,74 +305,32 @@ fun CalendarMonthGrid(selected: LocalDate, days: Map<LocalDate, Day>, choose: (L
 }
 
 @Composable
-private fun LandscapeCard(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val width = minOf(maxWidth, maxHeight * VideoFrameRatio)
-        Box(Modifier.width(width).aspectRatio(VideoFrameRatio).clip(CardShape), content = content)
-    }
-}
-
-@Composable
-private fun BoxScope.EntryCard(
-    person: Person, entry: Entry?, clipFile: (String) -> File?, show24Hours: Boolean,
-    open: (Person) -> Unit, more: (Person) -> Unit, active: Boolean, onPlay: () -> Unit, failed: () -> Unit,
-    recordable: Boolean, loadMissing: (suspend (File) -> Unit)?,
-) {
-    if (entry == null) {
-        Box(
-            Modifier.matchParentSize().background(Color(0xFFFFF3E2))
-                .border(1.dp, PaleGold, CardShape).press({ open(person) }, recordable),
-        ) {
-            PersonLabel(person, Modifier.align(Alignment.TopStart).padding(10.dp), Ink)
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (recordable) Sticker(R.drawable.sk_camera, Modifier.size(43.dp, 32.dp))
-                Text(
-                    if (!recordable) "当天暂无记录" else if (person == Person.Me) "拍摄今天的 SukiLog" else "录制对方样片",
-                    color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                )
-                if (recordable && person == Person.Partner) Text("本地预览", color = Muted, fontSize = 11.sp)
-            }
+internal fun CalendarDateNumber(number: Int, recorded: Boolean, active: Boolean) {
+    Box(Modifier.heightIn(min = 29.dp), contentAlignment = Alignment.Center) {
+        if (recorded) {
+            LogIcon(R.drawable.calendar_recorded_heart,
+                if (active) Color(0xFFAA4329) else Color(0xFFFFCFC3), Modifier.size(29.dp))
         }
-        return
-    }
-    VideoPreview(file = clipFile(entry.clip), active = active, onPlay = onPlay, failed = failed, loadMissing = loadMissing) {
-        PersonLabel(person, Modifier.align(Alignment.TopStart).padding(10.dp), ColorWhite)
-        Sticker(entry.mood.stickerId(), Modifier.align(Alignment.TopEnd).padding(12.dp).size(28.dp), entry.mood.title)
-        RecordCaption(entry, show24Hours, Modifier.align(Alignment.Center))
-    }
-    VideoControl("${person.title}的记录选项", "⋯", Modifier.align(Alignment.BottomEnd).padding(4.dp), diameter = 29.dp) { more(person) }
-}
-
-@Composable
-private fun PersonLabel(person: Person, modifier: Modifier, color: Color) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(person.title, if (person == Person.Me) Gold else Color(0xFFF8C7CF))
-        Text(person.title, color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(
+            number.toString(), Modifier.offset(y = if (recorded) (-1).dp else 0.dp),
+            color = when {
+                recorded && active -> ColorWhite
+                active -> LogOrange
+                else -> LogInk
+            },
+            fontSize = 13.sp, lineHeight = 18.sp,
+            fontWeight = if (active || recorded) FontWeight.Bold else FontWeight.Normal,
+        )
     }
 }
 
 @Composable
-private fun RecordCaption(entry: Entry, hours24: Boolean, modifier: Modifier = Modifier) {
-    Column(modifier.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(entry.displayTime(hours24), color = ColorWhite, fontSize = 36.sp, fontWeight = FontWeight.SemiBold)
-        if (entry.note.isNotBlank()) {
-            Text(entry.note, color = ColorWhite, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun PetCard(modifier: Modifier) {
-    Box(modifier.fillMaxWidth().clip(CardShape).background(
-        Brush.verticalGradient(listOf(Color(0xFFA5AEAA), Color(0xFFAFB58E))),
-    )) {
-        Row(Modifier.align(Alignment.TopStart).padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Mascot(Modifier.size(33.dp))
-            Text("小suki", color = ColorWhite, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        }
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Mascot(Modifier.size(82.dp).graphicsLayer { alpha = .74f }, sleepy = true)
-            Text("小 Suki 的 vlog 画面", color = ColorWhite, fontSize = 13.sp)
+private fun CalendarMonthArrow(previousMonth: Boolean, enabled: Boolean, click: () -> Unit) {
+    Box(Modifier.size(44.dp).press(click, enabled), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).background(ColorWhite, CircleShape), contentAlignment = Alignment.Center) {
+            LogIcon(R.drawable.log_chevron, LogControlInk.copy(alpha = if (enabled) 1f else .3f),
+                Modifier.size(16.dp).graphicsLayer { rotationZ = if (previousMonth) 90f else -90f },
+                label = if (previousMonth) "上个月" else "下个月")
         }
     }
 }
@@ -306,229 +338,369 @@ private fun PetCard(modifier: Modifier) {
 @Composable
 fun MoodScreen(
     file: File?, previous: Entry?, back: () -> Unit, download: () -> Unit, playbackError: () -> Unit,
-    loadMissing: (suspend (File) -> Unit)? = null, save: (Mood, String) -> Unit,
+    loadMissing: (suspend (File) -> Unit)? = null, portrait: Boolean = false,
+    loadThumbnail: (suspend (File) -> Bitmap?)? = null, save: (Mood, String) -> Unit,
 ) {
     var mood by rememberSaveable(file?.name) { mutableStateOf((previous?.mood ?: Mood.Calm).name) }
     var note by rememberSaveable(file?.name) { mutableStateOf(previous?.note.orEmpty()) }
+    var noteError by remember(file?.name) { mutableStateOf(false) }
     var muted by rememberSaveable(file?.name) { mutableStateOf(false) }
     val time = remember(file?.name) { previous?.time ?: LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) }
-    Column(Modifier.fillMaxSize().background(ColorWhite)) {
-        Bar("SukiLog", back)
+    Column(Modifier.fillMaxSize()) {
+        SukiPageHeader("编辑心情", back)
         BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compact = maxHeight < 560.dp
-        val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        val needsScroll = keyboardOpen || maxHeight < 380.dp
-        val previewWidth = minOf(maxWidth - 28.dp, maxHeight * (if (compact) .35f else .38f) * VideoFrameRatio)
-        Column(
-            Modifier.fillMaxSize().then(if (needsScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 14.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 13.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(Modifier.width(previewWidth).aspectRatio(VideoFrameRatio).clip(CardShape)) {
-                VideoPreview(file, muted, failed = playbackError, loadMissing = loadMissing) {
-                    Text(time, Modifier.align(Alignment.Center), color = ColorWhite, fontSize = 36.sp, fontWeight = FontWeight.SemiBold)
-                }
-                VideoControl(if (muted) "开启声音" else "关闭声音", if (muted) "静音" else "声音", Modifier.align(Alignment.BottomStart).padding(6.dp)) { muted = !muted }
-                if (file != null) {
-                    Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(42.dp).clip(CircleShape).background(Paper.copy(alpha = .9f)), contentAlignment = Alignment.Center) {
-                        StickerButton(R.drawable.sk_download, "保存原片", onClick = download)
+            val ratio = if (portrait) PortraitVideoFrameRatio else VideoFrameRatio
+            val previewFraction = if (maxHeight < 500.dp) .57f else .60f
+            val previewHeight = (maxHeight * previewFraction).coerceAtLeast(124.dp)
+            val previewWidth = minOf((maxWidth - 24.dp).coerceAtLeast(1.dp), previewHeight * ratio)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.width(previewWidth).aspectRatio(ratio).logPanel(22.dp, 8.dp)) {
+                    VideoPreview(file, muted, failed = playbackError, loadMissing = loadMissing,
+                        rotatePortrait = !portrait, localPortraitCover = portrait, loadThumbnail = loadThumbnail,
+                        showPlayIcon = file != null) {
+                        Text(time, Modifier.align(Alignment.TopStart).padding(8.dp)
+                            .background(Color.Black.copy(alpha = .42f), CircleShape).padding(horizontal = 9.dp, vertical = 3.dp),
+                            color = ColorWhite, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                    MoodVideoAction(
+                        if (muted) R.drawable.log_volume_off else R.drawable.log_volume_on,
+                        if (muted) "开启声音" else "关闭声音",
+                        Modifier.align(Alignment.BottomStart).padding(4.dp),
+                    ) { muted = !muted }
+                    if (file != null) {
+                        MoodVideoAction(R.drawable.log_download, "保存原片",
+                            Modifier.align(Alignment.BottomEnd).padding(4.dp), download)
                     }
                 }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("你现在心情怎么样？", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Spacer(Modifier.width(124.dp).height(2.dp).clip(CircleShape).background(Gold))
-            }
-            Mood.entries.chunked(4).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { value -> MoodTile(value, value.name == mood, Modifier.weight(1f), compact) { mood = value.name } }
-                }
-            }
-            SukiField(note, { note = it.take(80) }, "写一句今天的心情（选填）", singleLine = false)
-            Primary("保存编辑", { save(Mood.valueOf(mood), note) }, Modifier.fillMaxWidth(.83f), enabled = file != null)
-        }
-        }
-    }
-}
-
-@Composable
-private fun MoodTile(mood: Mood, selected: Boolean, modifier: Modifier, compact: Boolean, click: () -> Unit) {
-    val scale = animateFloatAsState(if (selected) 1.11f else 1f, spring(dampingRatio = .46f, stiffness = 440f), label = "mood selection")
-    val color by animateColorAsState(if (selected) Color(0xFFFFF5E3) else ColorWhite, label = "mood tint")
-    Column(
-        modifier.heightIn(min = if (compact) 56.dp else 76.dp).clip(CardShape).background(color)
-            .border(if (selected) 2.dp else 1.dp, if (selected) Gold else PaleGold, CardShape)
-            .press(click).padding(vertical = if (compact) 3.dp else 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Sticker(mood.stickerId(), Modifier.size(if (compact) 31.dp else 41.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value })
-        Text(mood.title, color = Ink, fontSize = 12.sp)
-    }
-}
-
-@Composable
-fun ExportScreen(
-    date: LocalDate, day: Day, clipFile: (String) -> File?, show24Hours: Boolean,
-    back: () -> Unit, playbackError: () -> Unit, preparePreview: (suspend () -> File)? = null,
-    exporting: Boolean = false, export: () -> Unit,
-) {
-    var previewRequested by remember(date, day) { mutableStateOf(false) }
-    var previewFile by remember(date, day) { mutableStateOf<File?>(null) }
-    val renderPreview by rememberUpdatedState(preparePreview)
-    val onPlaybackError by rememberUpdatedState(playbackError)
-    LaunchedEffect(date, day, previewRequested) {
-        if (!previewRequested) return@LaunchedEffect
-        val render = renderPreview ?: return@LaunchedEffect
-        val file = try {
-            render()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            previewRequested = false
-            onPlaybackError()
-            return@LaunchedEffect
-        }
-        try {
-            previewFile = file
-            awaitCancellation()
-        } finally {
-            file.delete()
-        }
-    }
-    val preparing = previewRequested && previewFile == null
-    Column(Modifier.fillMaxSize().background(Paper).paperTexture(grid = true)) {
-        Bar("下载分享", back)
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 11.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(17.dp),
-        ) {
-            val mine = day.me
-            val other = day.partner
-            if (mine != null && other != null) {
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    val previewWidth = minOf(maxWidth, maxHeight * (9f / 16))
-                    Box(Modifier.width(previewWidth).aspectRatio(9f / 16).clip(CardShape).background(Color.Black)) {
-                        val file = previewFile
-                        if (file == null) {
-                            CollageCover(mine, other, clipFile, show24Hours)
-                            Box(
-                                Modifier.matchParentSize()
-                                    .press({ previewRequested = true }, preparePreview != null && !preparing && !exporting)
-                                    .semantics { contentDescription = "播放视频拼图" },
-                            )
-                        } else {
-                            VideoPreview(
-                                file, active = !exporting, failed = playbackError,
-                                startPlaying = true, rotatePortrait = false,
-                            ) {
-                                CollageCover(mine, other, clipFile, show24Hours)
+                Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().logPanel(20.dp, 6.dp).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("你现在心情怎么样？", Modifier.padding(start = 2.dp), fontSize = 15.sp,
+                        lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = LogInk)
+                    Mood.entries.chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            row.forEach { value ->
+                                MoodTile(value, value.name == mood, Modifier.weight(1f)) { mood = value.name }
                             }
                         }
                     }
+                    MoodNoteField(note) {
+                        note = it
+                        noteError = false
+                    }
+                    if (noteError) Text("心情备注最多 80 个字", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
                 }
-                Primary(
-                    if (exporting) "正在合成…" else "导出 MP4",
-                    export, Modifier.fillMaxWidth(.88f), enabled = !exporting && !preparing,
-                )
-            } else Text("双方都拍摄后即可导出", color = Muted)
+                CompositionLocalProvider(LocalPeachControls provides true) {
+                    Primary("保存编辑", {
+                        val text = note.trim()
+                        noteError = Character.codePointCount(text, 0, text.length) > 80
+                        if (!noteError) save(Mood.valueOf(mood), text)
+                    }, Modifier.widthIn(max = 520.dp).fillMaxWidth(), enabled = file != null)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoodVideoAction(icon: Int, label: String, modifier: Modifier, click: () -> Unit) {
+    Box(modifier.size(44.dp).press(click, showIndication = false), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(33.dp).background(ColorWhite.copy(alpha = .91f), CircleShape), contentAlignment = Alignment.Center) {
+            LogIcon(icon, LogInk, Modifier.size(20.dp), label)
         }
     }
 }
 
 @Composable
-private fun BoxScope.CollageCover(
-    mine: Entry, other: Entry, clipFile: (String) -> File?, show24Hours: Boolean,
-) {
-    Column(Modifier.align(Alignment.Center).fillMaxWidth()) {
-        ExportPanel(Person.Me, mine, clipFile(mine.clip), show24Hours)
-        Box(Modifier.fillMaxWidth().aspectRatio(VideoFrameRatio), contentAlignment = Alignment.Center) {
-            Row(Modifier.align(Alignment.TopStart).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Mascot(Modifier.size(25.dp))
-                Text("小suki", color = ColorWhite, fontSize = 12.sp)
+private fun MoodNoteField(value: String, change: (String) -> Unit) {
+    val updateNote by rememberUpdatedState(change)
+    val shape = RoundedCornerShape(12.dp)
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape)
+            .background(PromptFieldFill).border(1.dp, PromptFieldOutline, shape),
+        factory = { context ->
+            EditText(context).apply {
+                val density = resources.displayMetrics.density
+                val horizontal = (13 * density).roundToInt()
+                val vertical = (8 * density).roundToInt()
+                background = null
+                setPadding(horizontal, vertical, horizontal, vertical)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                maxLines = 3
+                setHorizontallyScrolling(false)
+                textSize = 14f
+                setTextColor(LogInk.toArgb())
+                setHintTextColor(LogMuted.toArgb())
+                hint = "写一句今天的心情（选填）"
+                setText(value)
+                setSelection(text.length)
+                doAfterTextChanged { updateNote(it?.toString().orEmpty()) }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(mine.displayTime(show24Hours), color = ColorWhite, fontSize = 36.sp, fontWeight = FontWeight.SemiBold)
-                Text("Zzz", color = Color(0xFF92C5E8), fontSize = 18.sp)
+        },
+        update = { field ->
+            // Keep the native editor's selection and IME composition for ordinary typing and deletion.
+            if (field.text.toString() != value) {
+                val selection = field.selectionStart.takeIf { it >= 0 } ?: value.length
+                field.setText(value)
+                field.setSelection(selection.coerceAtMost(value.length))
             }
-        }
-        ExportPanel(Person.Partner, other, clipFile(other.clip), show24Hours)
-    }
+        },
+    )
 }
 
 @Composable
-private fun ExportPanel(
-    person: Person, entry: Entry, file: File?, show24Hours: Boolean,
-) {
-    Box(Modifier.fillMaxWidth().aspectRatio(VideoFrameRatio)) {
-        VideoCover(file)
-        PersonLabel(person, Modifier.align(Alignment.TopStart).padding(6.dp), ColorWhite)
-        Sticker(entry.mood.stickerId(), Modifier.align(Alignment.TopEnd).padding(7.dp).size(21.dp), entry.mood.title)
-        RecordCaption(entry, show24Hours, Modifier.align(Alignment.Center))
+private fun MoodTile(mood: Mood, selected: Boolean, modifier: Modifier, click: () -> Unit) {
+    val scale = animateFloatAsState(if (selected) 1.11f else 1f, spring(dampingRatio = .46f, stiffness = 440f), label = "mood selection")
+    val color by animateColorAsState(if (selected) LogPeach else ColorWhite.copy(alpha = .72f), label = "mood tint")
+    Row(
+        modifier.heightIn(min = 36.dp).clip(CircleShape).background(color)
+            .press(click, showIndication = false).semantics { this.selected = selected }.padding(horizontal = 3.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Sticker(mood.stickerId(), Modifier.size(19.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value })
+        Text(mood.title, color = if (selected) LogOrange else LogInk, fontSize = 12.sp, maxLines = 1)
     }
 }
 
+internal data class SettingsBackground(
+    val size: IntSize = IntSize.Zero,
+    val hasCustomImage: Boolean = false,
+    val updating: Boolean = false,
+    val error: String? = null,
+    val update: (Bitmap?, Long) -> Unit = { _, _ -> },
+    val revision: Long = 0L,
+    val owner: String? = null,
+) {
+    val measured: Boolean get() = size.width > 0 && size.height > 0
+}
+
+private enum class SettingsBackgroundTarget(val label: String, val icon: SettingsIcon) {
+    Home("首页背景", SettingsIcon.Background),
+    Unified("统一背景", SettingsIcon.UnifiedBackground),
+}
+
 @Composable
-fun SettingsScreen(value: SukiSettings, change: (SukiSettings) -> Unit, back: () -> Unit) {
-    var chooser by rememberSaveable { mutableStateOf("") }
+internal fun SettingsScreen(
+    value: SukiSettings,
+    change: (SukiSettings) -> Unit,
+    back: () -> Unit,
+    homeBackground: SettingsBackground = SettingsBackground(),
+    unifiedBackground: SettingsBackground = SettingsBackground(),
+    timelineLabel: String = "设置",
+    reminderTimelineMode: TimelineMode? = null,
+    openTimeline: () -> Unit = {},
+    appUpdate: (@Composable () -> Unit)? = null,
+    serviceOnline: Boolean? = null,
+    backendAddress: String = "",
+    recentBackendAddresses: List<String> = emptyList(),
+    saveServer: (String) -> Unit = {},
+    accountName: String? = null,
+    nickname: String? = null,
+    logout: () -> Unit = {},
+) {
+    var showReminderTime by rememberSaveable { mutableStateOf(false) }
+    var showConnection by rememberSaveable { mutableStateOf(false) }
+    var confirmLogout by rememberSaveable(accountName) { mutableStateOf(false) }
+    var showBackgroundOptions by rememberSaveable { mutableStateOf(false) }
+    var backgroundTarget by rememberSaveable { mutableStateOf<SettingsBackgroundTarget?>(null) }
+    var backgroundEditRevision by rememberSaveable { mutableStateOf(0L) }
+    var backgroundEditOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    val backgrounds = listOf(SettingsBackgroundTarget.Home to homeBackground, SettingsBackgroundTarget.Unified to unifiedBackground)
+    val accountLabel = accountName?.let { name ->
+        val displayName = nickname?.takeIf { it.isNotBlank() && it != name }
+        if (displayName == null) name else "$displayName ($name)"
+    }
     val context = LocalContext.current
+    var cropSource by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        cropSource = uri
+        if (uri == null) backgroundTarget = null
+    }
+    var notificationWarning by remember { mutableStateOf(value.pushReminder && !SukiReminderScheduler.notificationsAvailable(context)) }
+    var preciseReminders by remember { mutableStateOf(SukiReminderScheduler.preciseSchedulingAvailable(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        preciseReminders = SukiReminderScheduler.preciseSchedulingAvailable(context)
+        if (value.pushReminder) notificationWarning = !SukiReminderScheduler.notificationsAvailable(context)
+    }
+    var nextReminder by remember { mutableLongStateOf(0L) }
+    DisposableEffect(context) {
+        val unsubscribe = SukiReminderScheduler.observeNextReminder(context) { nextReminder = it }
+        onDispose(unsubscribe)
+    }
     val notificationsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) change(value.copy(pushReminder = true))
+        notificationWarning = !allowed || !SukiReminderScheduler.notificationsAvailable(context)
+        if (!notificationWarning) change(value.copy(pushReminder = true))
     }
-    Column(Modifier.fillMaxSize().background(Paper)) {
-        Bar("设置", back)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SettingChoice("Sukilog的顺序", if (value.partnerFirst) "对方、自己" else "自己、对方") { chooser = "order" }
-            SettingSwitch("系统通知提醒", value.pushReminder) { enabled ->
-                if (!enabled) change(value.copy(pushReminder = false))
-                else if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    notificationsPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else if (NotificationManagerCompat.from(context).areNotificationsEnabled()) change(value.copy(pushReminder = true))
-            }
-            SettingChoice("每日提醒时间", "%02d:%02d".format(value.reminderHour, value.reminderMinute)) {
-                TimePickerDialog(context, { _, hour, minute -> change(value.copy(reminderHour = hour, reminderMinute = minute)) },
-                    value.reminderHour, value.reminderMinute, true).show()
-            }
-            SettingSwitch("首页展示拍照入口", value.homeShortcut) { change(value.copy(homeShortcut = it)) }
-            SettingChoice("Sukilog拍摄时间线", if (value.show24Hours) "24小时" else "12小时") { chooser = "clock" }
-        }
+    val notificationSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        notificationWarning = !SukiReminderScheduler.notificationsAvailable(context)
+        if (!notificationWarning && !value.pushReminder) change(value.copy(pushReminder = true))
     }
-    if (chooser.isNotEmpty()) {
-        val order = chooser == "order"
-        SukiDialog(
-            title = if (order) "Sukilog的顺序" else "Sukilog拍摄时间线",
-            dismiss = { chooser = "" },
+    val preciseReminderSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        preciseReminders = SukiReminderScheduler.preciseSchedulingAvailable(context)
+        SukiReminderScheduler.ensureScheduled(context)
+    }
+    Column(Modifier.fillMaxSize()) {
+        SukiPageHeader("设置", back)
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            (if (order) listOf("自己、对方", "对方、自己") else listOf("24小时", "12小时")).forEachIndexed { index, label ->
-                val selected = if (order) value.partnerFirst == (index == 1) else value.show24Hours == (index == 0)
-                Primary(label, {
-                    change(if (order) value.copy(partnerFirst = index == 1) else value.copy(show24Hours = index == 0))
-                    chooser = ""
-                }, Modifier.fillMaxWidth(), quiet = !selected)
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SettingsCard {
+                    backgrounds.forEach { (target, background) ->
+                        val detail = when {
+                            background.updating -> "正在处理…"
+                            background.hasCustomImage -> "自定义"
+                            else -> "默认"
+                        }
+                        SettingChoice(target.label, target.icon, detail,
+                            enabled = background.measured && !background.updating) {
+                            backgroundTarget = target
+                            backgroundEditRevision = background.revision
+                            backgroundEditOwner = background.owner
+                            showBackgroundOptions = true
+                        }
+                        SettingsDivider()
+                    }
+                    SettingsRow("状态栏通知提醒", SettingsIcon.Reminder) {
+                        SukiSwitch(value.pushReminder, Modifier.semantics { contentDescription = "状态栏通知提醒" }) { enabled ->
+                            if (!enabled) {
+                                notificationWarning = false
+                                change(value.copy(pushReminder = false))
+                            } else if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                notificationsPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                notificationWarning = !SukiReminderScheduler.notificationsAvailable(context)
+                                if (!notificationWarning) change(value.copy(pushReminder = true))
+                            }
+                        }
+                    }
+                    SettingsDivider()
+                    val reminderLabel = if (value.remindAtCheckIn) "按打卡时间"
+                        else "%02d:%02d".format(value.reminderHour, value.reminderMinute)
+                    SettingChoice("每日通知时间", SettingsIcon.Time, reminderLabel) {
+                        showReminderTime = true
+                    }
+                    SettingsDivider()
+                    SettingChoice("拍摄时间线", SettingsIcon.Timeline, timelineLabel, click = openTimeline)
+                }
+                backgrounds.forEach { (_, background) ->
+                    background.error?.let {
+                        Text(it, Modifier.padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    }
+                }
+                if (notificationWarning) {
+                    TextButton(onClick = { notificationSettings.launch(SukiReminderScheduler.notificationSettings(context)) }) {
+                        Text("在手机设置中允许 SukiLog 通知")
+                    }
+                }
+                if (value.pushReminder && !notificationWarning && !preciseReminders) {
+                    TextButton(onClick = { preciseReminderSettings.launch(SukiReminderScheduler.preciseSchedulingSettings(context)) }) {
+                        Text("允许准点发送状态栏通知")
+                    }
+                }
+            }
+
+            SettingsCard {
+                SettingsRow("后端状态", SettingsIcon.Server, Modifier.press({ showConnection = true })) {
+                    ServiceStatusBadge(serviceOnline, backendAddress.isNotBlank())
+                }
+                if (appUpdate != null) {
+                    SettingsDivider()
+                    appUpdate()
+                }
+                if (accountLabel != null) {
+                    SettingsDivider()
+                    SettingChoice("退出登录", SettingsIcon.Logout, accountLabel) { confirmLogout = true }
+                }
+            }
+            if (value.pushReminder && nextReminder > 0L) {
+                val planned = Instant.ofEpochMilli(nextReminder).atZone(ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern("MM月dd日 HH:mm"))
+                val timing = if (preciseReminders) "" else "（可能延迟）"
+                Text("下次计划 $planned$timing", Modifier.padding(horizontal = 10.dp), color = SettingsMuted, fontSize = 15.sp)
             }
         }
     }
-}
-
-@Composable
-private fun SettingChoice(label: String, detail: String, click: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(CardShape).background(ColorWhite).press(click).heightIn(min = 62.dp).padding(15.dp),
-        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = Ink, fontSize = 15.sp)
-        if (detail.isNotEmpty()) Text("$detail  ›", color = Muted, fontSize = 13.sp)
+    backgrounds.firstOrNull { (target, _) -> target == backgroundTarget }?.let { (target, background) ->
+        fun saveBackground(crop: Bitmap?) {
+            if (background.owner == backgroundEditOwner) background.update(crop, backgroundEditRevision)
+            else crop?.recycle()
+        }
+        fun closeBackgroundOptions() {
+            showBackgroundOptions = false
+            backgroundTarget = null
+        }
+        if (showBackgroundOptions) {
+            BackgroundOptionsDialog(target.label, background.hasCustomImage, dismiss = ::closeBackgroundOptions,
+                choose = {
+                    showBackgroundOptions = false
+                    backgroundPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                restoreDefault = { closeBackgroundOptions(); saveBackground(null) },
+            )
+        }
+        val source = cropSource
+        if (source != null && background.measured) {
+            BackgroundCropDialog(source, background.size, {
+                cropSource = null
+                backgroundTarget = null
+            }, save = ::saveBackground)
+        }
+    }
+    if (showReminderTime) {
+        ReminderTimePicker(
+            hour = value.reminderHour,
+            minute = value.reminderMinute,
+            remindAtCheckIn = value.remindAtCheckIn,
+            timelineMode = reminderTimelineMode,
+            dismiss = { showReminderTime = false },
+            confirm = { hour, minute, atCheckIn ->
+                if (hour == value.reminderHour && minute == value.reminderMinute && atCheckIn == value.remindAtCheckIn) {
+                    SukiReminderScheduler.ensureScheduled(context)
+                } else {
+                    change(value.copy(reminderHour = hour, reminderMinute = minute, remindAtCheckIn = atCheckIn))
+                }
+                showReminderTime = false
+            },
+        )
+    }
+    if (showConnection) {
+        MediaConnectionDialog(
+            saved = MediaConnection(backendAddress),
+            recentAddresses = recentBackendAddresses,
+            save = { connection ->
+                saveServer(connection.baseUrl)
+                showConnection = false
+            },
+            close = { showConnection = false },
+        )
+    }
+    if (confirmLogout && accountLabel != null) {
+        LogoutDialog(accountLabel, dismiss = { confirmLogout = false }, confirm = { confirmLogout = false; logout() })
     }
 }
 
 @Composable
-private fun SettingSwitch(label: String, checked: Boolean, update: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(CardShape).background(ColorWhite).heightIn(min = 62.dp).padding(horizontal = 15.dp),
-        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = Ink, fontSize = 15.sp)
-        SukiSwitch(checked, update)
+internal fun LogoutDialog(accountLabel: String, dismiss: () -> Unit, confirm: () -> Unit) {
+    SukiDialog("要暂时离开吗？", dismiss, button = "退出登录", confirm = confirm, cancelLabel = "我再看看") {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color(0xFFFFF2E8)).padding(13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            Sticker(R.drawable.mood_love, Modifier.size(42.dp), "爱心")
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(accountLabel, color = Muted, fontSize = 12.sp)
+                Text("退出后要重新登录，\n你们的心情日历会在下次回来时等你。",
+                    color = Ink, fontSize = 13.sp, lineHeight = 19.sp)
+            }
+        }
     }
 }
 
@@ -556,32 +728,32 @@ private fun SukiLogPreviewContent(calendarOpen: Boolean) = SukiTheme {
             today.minusDays(1) to Day(me = Entry(Mood.Love, "一起看日落", "18:30", "")),
         )
     }
-    LogScreen(
-        days = sample, preferences = SukiSettings(), clipFile = { null }, day = day,
-        back = {}, openCalendar = { calendar = true }, settings = {}, export = {}, open = {}, more = {},
-        calendar = calendar, dismissCalendar = { calendar = false },
-        onDate = { day = it; calendar = false }, playbackError = {}, allowPlayback = false,
-    )
+    Box(Modifier.fillMaxSize().sukiPageBackground()) {
+        LogScreen(
+            days = sample, clipFile = { null }, day = day,
+            openCalendar = { calendar = true }, downloadDay = {}, open = {}, more = {},
+            calendar = calendar, dismissCalendar = { calendar = false },
+            onDate = { day = it; calendar = false }, playbackError = {}, allowPlayback = false,
+        )
+    }
 }
 
 @Preview(name = "心情编辑", widthDp = 360, heightDp = 780)
 @Composable
 private fun MoodPreview() = SukiTheme {
-    MoodScreen(file = null, previous = null, back = {}, download = {}, playbackError = {}, save = { _, _ -> })
+    Box(Modifier.fillMaxSize().sukiPageBackground()) {
+        MoodScreen(file = File("mood-preview.mp4"), previous = null, back = {}, download = {}, playbackError = {},
+            portrait = true, save = { _, _ -> })
+    }
 }
 
 @Preview(name = "设置", widthDp = 360, heightDp = 780)
 @Composable
 private fun SettingsPreview() = SukiTheme {
     var settings by remember { mutableStateOf(SukiSettings()) }
-    SettingsScreen(settings, change = { settings = it }, back = {})
-}
-
-@Preview(name = "下载分享", widthDp = 360, heightDp = 780)
-@Composable
-private fun ExportScreenPreview() = SukiTheme {
-    ExportScreen(
-        date = LocalDate.now(), day = PreviewDay, clipFile = { null }, show24Hours = true,
-        back = {}, playbackError = {}, export = {},
-    )
+    Box(Modifier.fillMaxSize().sukiPageBackground()) {
+        SettingsScreen(settings, change = { settings = it }, back = {}, appUpdate = {
+            SettingChoice("检查更新", SettingsIcon.Update, "0.2.9") {}
+        })
+    }
 }

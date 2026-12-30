@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.suki.server.module.album.mapper.SukiAlbumObjectCleanupMapper">
+
+    <!-- 入队：不存在则插入；已存在时保留原有更晚的清理时间。 -->
+    <insert id="ensureQueued">
+        INSERT INTO suki_album_object_cleanup (object_key, cleanup_at)
+        VALUES (#{objectKey}, GREATEST(COALESCE(#{cleanupAt,jdbcType=TIMESTAMP}, UTC_TIMESTAMP(6)), UTC_TIMESTAMP(6)))
+        ON DUPLICATE KEY UPDATE object_key = object_key
+    </insert>
+
+    <!-- 延期：插入或把已有的清理时间推迟到至少一小时后。 -->
+    <insert id="defer">
+        INSERT INTO suki_album_object_cleanup (object_key, cleanup_at)
+        VALUES (#{objectKey}, UTC_TIMESTAMP(6) + INTERVAL 1 HOUR)
+        ON DUPLICATE KEY UPDATE cleanup_at = GREATEST(cleanup_at, UTC_TIMESTAMP(6) + INTERVAL 1 HOUR)
+    </insert>
+
+</mapper>
